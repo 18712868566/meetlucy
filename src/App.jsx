@@ -715,10 +715,13 @@ export default function App() {
   // 中英切换：保持当前视图，只换语言前缀
   function switchLanguage(nextLang) {
     setLang(nextLang);
-    const target = hashRoute.view === 'work' && selectedWork
-      ? workPath(selectedWork, nextLang)
-      : homePath(nextLang);
-    history.replaceState(null, '', target + (hashRoute.view === 'work' ? '' : window.location.hash));
+    let target;
+    let keepHash = false;
+    if (hashRoute.view === 'work' && selectedWork) target = workPath(selectedWork, nextLang);
+    else if (hashRoute.view === 'collections') target = collectionsPath(nextLang);
+    else if (hashRoute.view === 'collection' && activeCollection) target = collectionPath(activeCollection.slug, nextLang);
+    else { target = homePath(nextLang); keepHash = true; }
+    history.replaceState(null, '', keepHash ? target + window.location.hash : target);
     setHashRoute(parseHash(target));
     track('switch_language', { language: nextLang });
   }
@@ -967,6 +970,7 @@ export default function App() {
         const wTitle = lang === 'en' ? (work.title_en || '') : (work.title_zh || '');
         const wDesc = lang === 'en' ? (work.description_en || '') : (work.description_zh || '');
         const wCat = lang === 'en' ? (work.category_label_en || work.category || '') : (work.category_label_zh || work.category || '');
+        const wCol = getCollection(classifyWork(work));
         const wMaterial = lang === 'en' ? (work.material_en || work.material || '') : (work.material_zh || work.material || '');
         const wShipMethods = lang === 'en' ? (work.shipping_methods_en || '') : (work.shipping_methods_zh || '');
         const wFraming = lang === 'en' ? (work.framing_en || '') : (work.framing_zh || '');
@@ -1140,6 +1144,16 @@ export default function App() {
                           </span>
                         )}
                       </div>
+                      {wCol && (
+                        <a
+                          href={collectionPath(wCol.slug, lang)}
+                          onClick={(e) => { e.preventDefault(); navigate(collectionPath(wCol.slug, lang)); }}
+                          className="inline-flex items-center gap-1 text-[11px] tracking-wider text-amber-300/80 hover:text-amber-200"
+                        >
+                          {lang === 'zh' ? `所属分类：${wCol.zh}` : `Collection: ${wCol.en}`}
+                          <ArrowUpRight size={12} />
+                        </a>
+                      )}
                       <h1 className="text-2xl md:text-3xl lg:text-4xl font-light text-white leading-snug">
                         {wTitle || (safeCurrentT.workNotFound || 'Untitled')}
                       </h1>
@@ -1702,6 +1716,7 @@ export default function App() {
           {currentT.nav.map((label, idx) => (
             <a key={idx} href={sectionHref(['hero', 'about', 'works', 'vision', 'contact'][idx])} className="text-stone-300 hover:text-amber-200 transition-colors duration-300">{label}</a>
           ))}
+          <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); navigate(collectionsPath(lang)); }} className="text-amber-300 hover:text-amber-200 transition-colors duration-300">{lang === 'zh' ? '作品分类' : 'Collections'}</a>
         </div>
 
         <div className="flex items-center gap-4">
@@ -1730,6 +1745,9 @@ export default function App() {
               {label}
             </a>
           ))}
+          <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); navigate(collectionsPath(lang)); }} className="text-2xl tracking-[0.25em] text-amber-300 hover:text-amber-200 font-light py-2 border-b border-white/10 w-full text-center">
+            {lang === 'zh' ? '作品分类' : 'Collections'}
+          </a>
         </div>
       )}
 
