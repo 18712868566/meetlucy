@@ -13,6 +13,10 @@
  */
 
 import { inject as injectVercel, track as vercelTrack } from '@vercel/analytics';
+import { Analytics as VercelAnalytics } from '@vercel/analytics/react';
+
+// Re-export the Analytics component for use in React components
+export { VercelAnalytics };
 
 export const ANALYTICS_CONFIG = {
   GA4_ID: import.meta.env.VITE_GA4_ID || 'G-FLCQ57KYN7',
@@ -71,13 +75,15 @@ function initClarity(id) {
 }
 
 function initVercelInsights() {
+  // Note: For React apps, prefer using <Analytics /> component in JSX.
+  // This inject() method is kept as fallback for non-React contexts.
   // 用官方 @vercel/analytics 包注入，路径由 Vercel 自动分配，
   // 比手写 /_vercel/insights/script.js 更稳（后台开启后可换用专属路径）。
   injectVercel({
     mode: import.meta.env.PROD ? 'production' : 'development',
     debug: ANALYTICS_CONFIG.DEBUG,
   });
-  log('Vercel Web Analytics ready');
+  log('Vercel Web Analytics ready (inject method)');
 }
 
 export function initAnalytics() {
