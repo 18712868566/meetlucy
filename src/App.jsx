@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import { initAnalytics, track, trackPageView } from './analytics';
+import { initAnalytics, track, trackPageView, VercelAnalytics } from './analytics';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -2632,6 +2632,8 @@ export default function App() {
         </div>
       )}
 
+      {/* Vercel Web Analytics */}
+      <VercelAnalytics />
     </div>
   );
 }
