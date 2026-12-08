@@ -65,9 +65,9 @@ function headBlock({ lang, title, description, url, alternates, image, imageAlt,
   <meta name="description" content="${esc(description)}" />
   <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
   <link rel="canonical" href="${esc(url)}" />
-  <link rel="alternate" hreflang="en" href="${esc(alternates.en)}" />
-  <link rel="alternate" hreflang="zh-CN" href="${esc(alternates.zh)}" />
-  <link rel="alternate" hreflang="x-default" href="${esc(alternates.en)}" />
+  <link rel="alternate" data-seo-hreflang="static" hreflang="en" href="${esc(alternates.en)}" />
+  <link rel="alternate" data-seo-hreflang="static" hreflang="zh-CN" href="${esc(alternates.zh)}" />
+  <link rel="alternate" data-seo-hreflang="static" hreflang="x-default" href="${esc(alternates.en)}" />
 
   <meta property="og:type" content="${type}" />
   <meta property="og:site_name" content="Lucy 坊 · Meet Lucy" />
