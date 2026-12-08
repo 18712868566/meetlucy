@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
+import { initAnalytics, track, trackPageView } from './analytics';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -497,6 +498,10 @@ export default function App() {
   const [messageBanner, setMessageBanner] = useState(null); // {level:'ok|warn|error', text}
   const [messages, setMessages] = useState([]);
 
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
   function toastMessageBanner(level, text, duration = 7000) {
     setMessageBanner({ level, text });
     setTimeout(() => setMessageBanner((cur) => (cur && cur.text === text ? null : cur)), duration);
@@ -611,9 +616,19 @@ export default function App() {
 
       if (inserted) {
         localStorage.setItem(LS_KEY, String(now));
+        track('submit_inquiry', {
+          inquiry_type: cleanPayload.inquiry_type,
+          has_contact: cleanPayload.contact ? 'yes' : 'no',
+          method: 'supabase',
+        });
         setContactPayload({ name: '', contact: '', message: '', inquiry_type: 'collect' });
         toastMessageBanner('ok', currentT.msgSuccess);
       } else {
+        track('submit_inquiry', {
+          inquiry_type: cleanPayload.inquiry_type,
+          has_contact: cleanPayload.contact ? 'yes' : 'no',
+          method: 'mailto_fallback',
+        });
         openMailtoFallback();
         const extra = supabaseErr ? ` (${supabaseErr.stage || 'unknown'}: ${supabaseErr.message || ''})` : '';
         toastMessageBanner('warn', currentT.msgFallbackHint + extra, 15000);
@@ -662,6 +677,13 @@ export default function App() {
     if (!work) return;
     const slug = work.seo_slug_en || work.seo_slug_zh || slugifyForWork(work.title_en || work.title_zh) || work.id || null;
     if (!slug) return;
+    track('artwork_open', {
+      artwork_id: work.id || slug,
+      artwork_title: work.title_en || work.title_zh || '',
+      artwork_category: work.category || '',
+      artwork_availability: work.availability || '',
+      price_usd: Number(work.price_usd || 0) || undefined,
+    });
     setWorkGalleryImgIdx(0);
     setWorkLightboxOpen(false);
     setWorkDescFold(true);
@@ -731,6 +753,19 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  // ---- 统计：SPA 内路由变化的 page_view ----
+  useEffect(() => {
+    const isWorkView = hashRoute.view === 'work' && !!selectedWork;
+    const hash = window.location.hash || '';
+    const path = isWorkView
+      ? `/work/${hashRoute.workId}`
+      : (hash.startsWith('#/') ? `/${hash.slice(1)}` : `/${hash}`);
+    const title = isWorkView
+      ? (selectedWork.title_en || selectedWork.title_zh || document.title)
+      : document.title;
+    trackPageView(path, title);
+  }, [hashRoute, selectedWork]);
 
   const renderWorkDetail = (
     (() => {
@@ -815,7 +850,7 @@ export default function App() {
                 <div className="lg:col-span-3 space-y-4">
                   <div
                     className="relative bg-black rounded-sm overflow-hidden aspect-square w-full select-none cursor-pointer"
-                    onClick={() => currentImage && setWorkLightboxOpen(true)}
+                    onClick={() => { if (!currentImage) return; setWorkLightboxOpen(true); track('open_artwork_image', { artwork_title: (selectedWork && (selectedWork.title_en || selectedWork.title_zh)) || '', image_index: workGalleryImgIdx }); }}
                   >
                     <div className="lg:hidden absolute left-0 right-0 top-1/2 -translate-y-1/2 z-10 flex justify-between px-2 pointer-events-none">
                       <button
@@ -1042,7 +1077,7 @@ export default function App() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
-                      onClick={() => currentImage && setWorkLightboxOpen(true)}
+                      onClick={() => { if (!currentImage) return; setWorkLightboxOpen(true); track('open_artwork_image', { artwork_title: (selectedWork && (selectedWork.title_en || selectedWork.title_zh)) || '', image_index: workGalleryImgIdx }); }}
                       className="h-10 w-10 inline-flex items-center justify-center rounded-full border border-white/20 text-stone-200 hover:bg-white/10"
                       title={safeCurrentT.workViewOriginal}
                       aria-label={safeCurrentT.workViewOriginal}
@@ -1526,7 +1561,11 @@ export default function App() {
 
         <div className="flex items-center gap-4">
           <button 
-            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
+            onClick={() => {
+              const nextLang = lang === 'en' ? 'zh' : 'en';
+              setLang(nextLang);
+              track('switch_language', { language: nextLang });
+            }}
             className="px-3 py-1.5 rounded-full border border-white/20 text-xs tracking-wider flex items-center gap-1.5 text-amber-200 hover:bg-white/10 transition-all"
           >
             <Globe size={14} />
@@ -1751,7 +1790,7 @@ export default function App() {
                   { key: 'xiyi', label: currentT.xiyi }, 
                   { key: 'modern', label: currentT.modern }
                 ].map(tab => (
-                  <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`pb-2 transition-all ${activeTab === tab.key ? 'text-amber-300 border-b-2 border-amber-300' : 'text-stone-400 hover:text-white'}`}>{tab.label}</button>
+                  <button key={tab.key} onClick={() => { setActiveTab(tab.key); track('filter_works', { category: tab.key }); }} className={`pb-2 transition-all ${activeTab === tab.key ? 'text-amber-300 border-b-2 border-amber-300' : 'text-stone-400 hover:text-white'}`}>{tab.label}</button>
                 ))}
               </div>
             </div>
@@ -1886,14 +1925,14 @@ export default function App() {
             <span className="text-amber-300 tracking-[0.4em] text-xs uppercase font-medium">{currentT.contactTag}</span>
             <h2 className="text-3xl md:text-5xl font-light text-white">{currentT.contactTitle1} <br /><span className="text-stone-300 italic mt-2 block">{currentT.contactTitle2}</span></h2>
             <div className="space-y-3 pt-2">
-              <a href={`mailto:${socials.email}`} className="flex items-center gap-4 p-3.5 bg-[#141414] border border-white/5 rounded-sm text-stone-200"><Mail size={18} className="text-amber-300" />{socials.email}</a>
-              <a href={`tel:${socials.phone}`} className="flex items-center gap-4 p-3.5 bg-[#141414] border border-white/5 rounded-sm text-stone-200"><Phone size={18} className="text-amber-300" />{socials.phone}</a>
+              <a href={`mailto:${socials.email}`} onClick={() => track('click_contact', { channel: 'email', placement: 'contact_section' })} className="flex items-center gap-4 p-3.5 bg-[#141414] border border-white/5 rounded-sm text-stone-200"><Mail size={18} className="text-amber-300" />{socials.email}</a>
+              <a href={`tel:${socials.phone}`} onClick={() => track('click_contact', { channel: 'phone', placement: 'contact_section' })} className="flex items-center gap-4 p-3.5 bg-[#141414] border border-white/5 rounded-sm text-stone-200"><Phone size={18} className="text-amber-300" />{socials.phone}</a>
             </div>
             <div className="grid grid-cols-2 gap-3 pt-2">
-              <a href={socials.instagram} target="_blank" rel="noreferrer" className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><InstagramIcon size={16} className="text-amber-300" />Instagram</a>
-              <a href={socials.facebook} target="_blank" rel="noreferrer" className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><FacebookIcon size={16} className="text-amber-300" />Facebook</a>
-              <a href={socials.whatsapp} target="_blank" rel="noreferrer" className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><WhatsAppIcon size={16} className="text-amber-300" />WhatsApp</a>
-              <a href={socials.tiktok} target="_blank" rel="noreferrer" className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><TikTokIcon size={16} className="text-amber-300" />TikTok</a>
+              <a href={socials.instagram} target="_blank" rel="noreferrer" onClick={() => track('click_social', { channel: 'instagram' })} className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><InstagramIcon size={16} className="text-amber-300" />Instagram</a>
+              <a href={socials.facebook} target="_blank" rel="noreferrer" onClick={() => track('click_social', { channel: 'facebook' })} className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><FacebookIcon size={16} className="text-amber-300" />Facebook</a>
+              <a href={socials.whatsapp} target="_blank" rel="noreferrer" onClick={() => track('click_social', { channel: 'whatsapp' })} className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><WhatsAppIcon size={16} className="text-amber-300" />WhatsApp</a>
+              <a href={socials.tiktok} target="_blank" rel="noreferrer" onClick={() => track('click_social', { channel: 'tiktok' })} className="p-3 bg-[#141414] border border-white/5 rounded-sm text-xs text-stone-300 flex items-center gap-2"><TikTokIcon size={16} className="text-amber-300" />TikTok</a>
             </div>
           </div>
           <div className="lg:col-span-7 bg-[#161616] p-8 md:p-14 border border-white/10 rounded-lg shadow-2xl relative">
