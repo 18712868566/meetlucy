@@ -1437,67 +1437,8 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    const currentT = t[lang] || t.en;
-    const aboutItem = aboutData[aboutIdx];
-    const aboutTitle = aboutItem?.[lang === 'en' ? 'title_en' : 'title_zh'];
-    const aboutKind = detectAboutKind(aboutItem);
-    const aboutLines = toLines(aboutItem?.[lang === 'en' ? 'desc_en' : 'desc_zh'] || '');
-    const aboutDescription =
-      aboutKind === 'text'
-        ? (aboutItem?.[lang === 'en' ? 'desc_en' : 'desc_zh'] || '').split(/\n+/).map(s => s.trim()).filter(Boolean).join('  ')
-        : aboutLines.slice(0, 2).join(' · ');
-
-    if (selectedWork) {
-      const workTitle = selectedWork[lang === 'en' ? 'title_en' : 'title_zh'];
-      const workYear = selectedWork.year;
-      const workSize = selectedWork.size;
-      const workMaterial = selectedWork[lang === 'en' ? 'material_en' : 'material_zh'];
-      const workDesc = selectedWork[lang === 'en' ? 'description_en' : 'description_zh'];
-      const avail = String(selectedWork.availability || 'available');
-      const availLabel =
-        avail === 'available'  ? currentT.workAvailabilityAvailable
-        : avail === 'reserved' ? currentT.workAvailabilityReserved
-        : avail === 'sold'     ? currentT.workAvailabilitySold
-        : avail === 'exhibition' ? currentT.workAvailabilityExhibition
-        : '';
-      const brand = lang === 'en' ? 'Meet Lucy · Contemporary Ink Artist' : 'Lucy 坊 · 当代水墨艺术家';
-
-      const priceUsd = Number(selectedWork.price_usd || 0);
-      const priceCny = Number(selectedWork.price_cny || 0);
-      const primaryPrice = workCurrency === 'USD' && priceUsd > 0
-        ? currencyFormat(priceUsd, 'USD')
-        : priceCny > 0 ? currencyFormat(priceCny, 'CNY')
-        : priceUsd > 0 ? currencyFormat(priceUsd, 'USD')
-        : null;
-
-      const titleParts = [workTitle, workYear, workSize, primaryPrice || availLabel].filter(Boolean);
-      const title = `${titleParts.join(' · ')} | ${brand}`;
-
-      const descParts = [workMaterial, primaryPrice ? (lang === 'en' ? `Price ${primaryPrice}` : `售价 ${primaryPrice}`) : '', availLabel, workDesc].filter(Boolean);
-      const description = descParts.join(' — ') ||
-        (lang === 'en'
-          ? `Artwork details from Meet Lucy portfolio: ${workTitle || ''}`.trim()
-          : `Lucy 坊作品详情：${workTitle || ''}`.trim());
-
-      document.title = title;
-      setMetaDescription(description);
-      setOgTitleAndUrl(title);
-      setJsonLdProduct(selectedWork, lang);
-      return;
-    } else {
-      setJsonLdProduct(null, lang);
-    }
-
-    const brandPart = SITE_TITLE_DEFAULT.split('|')[1]?.trim() || SITE_TITLE_DEFAULT;
-    const title = `${aboutTitle || currentT.heroTitle1 + ' · ' + currentT.heroTitle2} | ${brandPart}`;
-    const description =
-      aboutDescription ||
-      SITE_DESC_DEFAULT;
-    document.title = title;
-    setMetaDescription(description);
-    setOgTitleAndUrl(title);
-  }, [lang, aboutIdx, aboutData, selectedWork, workCurrency]);
+  // 页面 meta（title / description / canonical / og / JSON-LD）统一由 src/seo.js 在路由变化时管理，
+  // 避免两套逻辑互相覆盖导致标题抖动。
 
   useEffect(() => {
     if (aboutData.length === 0) return;
@@ -1589,7 +1530,7 @@ export default function App() {
         
         <div className="hidden md:flex space-x-8 text-sm tracking-[0.2em]">
           {currentT.nav.map((label, idx) => (
-            <a key={idx} href={['#hero', '#about', '#works', '#vision', '#contact'][idx]} className="text-stone-300 hover:text-amber-200 transition-colors duration-300">{label}</a>
+            <a key={idx} href={['/#hero', '/#about', '/#works', '/#vision', '/#contact'][idx]} className="text-stone-300 hover:text-amber-200 transition-colors duration-300">{label}</a>
           ))}
         </div>
 
@@ -1616,7 +1557,7 @@ export default function App() {
       {isMenuOpen && (
         <div className="fixed inset-0 z-40 bg-black/95 backdrop-blur-2xl flex flex-col justify-center items-center space-y-8 md:hidden px-6 animate-fadeIn">
           {currentT.nav.map((label, idx) => (
-            <a key={idx} href={['#hero', '#about', '#works', '#vision', '#contact'][idx]} onClick={() => setIsMenuOpen(false)} className="text-2xl tracking-[0.25em] text-stone-200 hover:text-amber-200 font-light py-2 border-b border-white/10 w-full text-center">
+            <a key={idx} href={['/#hero', '/#about', '/#works', '/#vision', '/#contact'][idx]} onClick={() => setIsMenuOpen(false)} className="text-2xl tracking-[0.25em] text-stone-200 hover:text-amber-200 font-light py-2 border-b border-white/10 w-full text-center">
               {label}
             </a>
           ))}
@@ -1646,8 +1587,8 @@ export default function App() {
             {currentT.heroDesc}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 relative z-30">
-            <div className="hero-btn-wrap"><a href="#works" className="px-8 py-4 bg-white/10 backdrop-blur-md border border-white/40 text-white rounded-full tracking-widest hover:bg-amber-200 hover:text-black transition-all flex items-center gap-2 text-sm">{currentT.exploreWorks} <ArrowUpRight size={18} /></a></div>
-            <div className="hero-btn-wrap"><a href="#contact" className="px-8 py-4 bg-black/60 backdrop-blur-md border border-amber-600/70 text-amber-100 rounded-full tracking-widest hover:bg-amber-900/40 text-sm block text-center">{currentT.bookExhibition}</a></div>
+            <div className="hero-btn-wrap"><a href="/#works" className="px-8 py-4 bg-white/10 backdrop-blur-md border border-white/40 text-white rounded-full tracking-widest hover:bg-amber-200 hover:text-black transition-all flex items-center gap-2 text-sm">{currentT.exploreWorks} <ArrowUpRight size={18} /></a></div>
+            <div className="hero-btn-wrap"><a href="/#contact" className="px-8 py-4 bg-black/60 backdrop-blur-md border border-amber-600/70 text-amber-100 rounded-full tracking-widest hover:bg-amber-900/40 text-sm block text-center">{currentT.bookExhibition}</a></div>
           </div>
         </div>
       </section>
