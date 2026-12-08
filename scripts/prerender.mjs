@@ -153,7 +153,7 @@ function headBlock({ title, description, url, image, imageAlt, jsonLd, type = 'w
   <meta name="twitter:image" content="${esc(img)}" />
   <meta name="twitter:image:alt" content="${esc(imageAlt || title)}" />
 
-  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`
+  <script type="application/ld+json" data-seo-jsonld="static">${JSON.stringify(jsonLd)}</script>`
 }
 
 async function fetchWorks() {

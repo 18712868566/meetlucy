@@ -215,7 +215,7 @@ export function applyMeta({ title, description, url, image, imageAlt, type = 'we
   upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description', content: description })
   upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: shareImage(image) })
 
-  document.head.querySelectorAll('script[data-seo-jsonld="dynamic"]').forEach(n => n.remove())
+  document.head.querySelectorAll('script[data-seo-jsonld]').forEach(n => n.remove())
   if (jsonLd) {
     const s = document.createElement('script')
     s.type = 'application/ld+json'
