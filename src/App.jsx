@@ -6,7 +6,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import { initAnalytics, track, trackPageView } from './analytics';
 import { imgUrl, imgSet } from './img';
-import { workPath, workSlug, homePath, parsePath, applyHomeMeta, applyWorkMeta, applyNotFoundMeta, applyCollectionsMeta, applyCollectionMeta, COLLECTIONS, classifyWork, getCollection, collectionWorks, collectionPath, collectionsPath, workName as seoWorkName } from './seo';
+import { workPath, workSlug, homePath, parsePath, applyHomeMeta, applyWorkMeta, applyNotFoundMeta, applyCollectionsMeta, applyCollectionMeta, applyStylesMeta, applyStyleMeta, COLLECTIONS, STYLES, classifyWork, getCollection, getStyle, collectionWorks, styleWorks, collectionPath, collectionsPath, stylePath, stylesPath, workName as seoWorkName } from './seo';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -94,9 +94,9 @@ const t = {
     ],
     visionQuote: ["Ink knows no borders; mountains and rivers speak to every heart.", "May every visitor find in these waters and stones a quiet place to pause, and a resonance that travels across oceans and languages."],
     allWorks: "All",
-    shanshui: "Verdant Shanshui",
-    xiyi: "Ink Wash · Xieyi",
-    modern: "Contemporary Ink",
+    gongbi: "Blue-Green & Gongbi",
+    xieyi: "Ink Wash · Xieyi",
+    guochao: "Contemporary Guochao",
     inquiryTypeLabel: "Inquiry Type",
     inquiryTypes: [
       { value: 'collect', label: 'Collection / Acquisition' },
@@ -203,9 +203,9 @@ const t = {
     ],
     visionQuote: ["墨色无界，山水有情。", "愿每一位驻足的观者，都能在这一方水墨天地里，寻得内心的宁静，收获跨越山海的共鸣。"],
     allWorks: "全部作品",
-    shanshui: "青绿山水",
-    xiyi: "水墨写意",
-    modern: "当代国潮",
+    gongbi: "青绿·工笔",
+    xieyi: "水墨写意",
+    guochao: "当代国潮",
     inquiryTypeLabel: "咨询类型",
     inquiryTypes: [
       { value: 'collect', label: '作品收藏 / 购买' },
@@ -313,9 +313,9 @@ const defaultWorks = [
   {
     title_zh: "《千峰叠翠 · 归舟图》",
     title_en: "Returning Boats in Verdant Peaks",
-    category: "shanshui",
+    category: "gongbi",
     category_label_zh: "青绿山水",
-    category_label_en: "Verdant Shanshui",
+    category_label_en: "Blue-Green & Gongbi",
     year: "2025",
     size: "180 × 96 cm",
     material_zh: "绢本设色 / 矿物颜料",
@@ -720,6 +720,8 @@ export default function App() {
     if (hashRoute.view === 'work' && selectedWork) target = workPath(selectedWork, nextLang);
     else if (hashRoute.view === 'collections') target = collectionsPath(nextLang);
     else if (hashRoute.view === 'collection' && activeCollection) target = collectionPath(activeCollection.slug, nextLang);
+    else if (hashRoute.view === 'styles') target = stylesPath(nextLang);
+    else if (hashRoute.view === 'style' && activeStyle) target = stylePath(activeStyle.slug, nextLang);
     else { target = homePath(nextLang); keepHash = true; }
     history.replaceState(null, '', keepHash ? target + window.location.hash : target);
     setHashRoute(parseHash(target));
@@ -762,15 +764,27 @@ export default function App() {
     return found || null;
   }, [hashRoute, works]);
 
-  // ---- 类目页 ----
+  // ---- 类目页 / 风格页 ----
   const activeCollection = hashRoute.view === 'collection' ? getCollection(hashRoute.collectionId) : null;
-  const showHome = !selectedWork && hashRoute.view !== 'collections' && !(hashRoute.view === 'collection' && activeCollection);
+  const activeStyle = hashRoute.view === 'style' ? getStyle(hashRoute.collectionId) : null;
+  const showHome = !selectedWork
+    && hashRoute.view !== 'collections' && hashRoute.view !== 'styles'
+    && !(hashRoute.view === 'collection' && activeCollection)
+    && !(hashRoute.view === 'style' && activeStyle);
   const collectionItems = useMemo(
     () => (activeCollection ? collectionWorks(works, activeCollection.slug) : []),
     [activeCollection, works]
   );
   const collectionsWithWorks = useMemo(
     () => COLLECTIONS.map(c => ({ ...c, items: collectionWorks(works, c.slug) })),
+    [works]
+  );
+  const styleItems = useMemo(
+    () => (activeStyle ? styleWorks(works, activeStyle.slug) : []),
+    [activeStyle, works]
+  );
+  const stylesWithWorks = useMemo(
+    () => STYLES.map(s => ({ ...s, items: styleWorks(works, s.slug) })),
     [works]
   );
 
@@ -797,7 +811,7 @@ export default function App() {
       setLang(next.lang || 'en');
       setHashRoute(next);
       requestAnimationFrame(() => {
-        if (next.view === 'work' || next.view === 'collection' || next.view === 'collections') {
+        if (['work', 'collection', 'collections', 'style', 'styles'].includes(next.view)) {
           window.scrollTo({ top: 0, behavior: 'auto' });
         } else {
           document.getElementById('works')?.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -815,11 +829,13 @@ export default function App() {
     if (isWorkView) path = workPath(selectedWork, lang);
     else if (hashRoute.view === 'collections') path = collectionsPath(lang);
     else if (hashRoute.view === 'collection' && activeCollection) path = collectionPath(activeCollection.slug, lang);
+    else if (hashRoute.view === 'styles') path = stylesPath(lang);
+    else if (hashRoute.view === 'style' && activeStyle) path = stylePath(activeStyle.slug, lang);
     const title = isWorkView
       ? (selectedWork.title_en || selectedWork.title_zh || document.title)
       : document.title;
     trackPageView(path, title);
-  }, [hashRoute, selectedWork, lang, activeCollection]);
+  }, [hashRoute, selectedWork, lang, activeCollection, activeStyle]);
 
   // ---- SEO：路由变化时同步 title / description / canonical / hreflang / JSON-LD ----
   useEffect(() => {
@@ -831,10 +847,15 @@ export default function App() {
     } else if (hashRoute.view === 'collection') {
       if (activeCollection) applyCollectionMeta(activeCollection, collectionItems, lang);
       else applyNotFoundMeta(lang);
+    } else if (hashRoute.view === 'styles') {
+      applyStylesMeta(lang);
+    } else if (hashRoute.view === 'style') {
+      if (activeStyle) applyStyleMeta(activeStyle, styleItems, lang);
+      else applyNotFoundMeta(lang);
     } else {
       applyHomeMeta(lang);
     }
-  }, [hashRoute, selectedWork, works, lang, activeCollection, collectionItems]);
+  }, [hashRoute, selectedWork, works, lang, activeCollection, collectionItems, activeStyle, styleItems]);
 
   // ---- 类目页渲染 ----
   const collectionCard = (work, key) => {
@@ -911,6 +932,11 @@ export default function App() {
                 </section>
               ))}
             </div>
+            <div className="pt-8 border-t border-white/10">
+              <a href={stylesPath(lang)} onClick={(e) => { e.preventDefault(); navigate(stylesPath(lang)); }} className="text-xs tracking-widest text-amber-300 inline-flex items-center gap-1 hover:text-white">
+                {lang === 'zh' ? '换个维度：按技法浏览' : 'Another view: browse by technique'} <ArrowUpRight size={14} />
+              </a>
+            </div>
           </div>
         </section>
       );
@@ -952,6 +978,108 @@ export default function App() {
               </a>
               <a href={homePath(lang)} onClick={(e) => { e.preventDefault(); navigate(homePath(lang)); }} className="inline-flex items-center gap-1 hover:text-white">
                 {lang === 'zh' ? '回到首页' : 'Back to home'} <ArrowUpRight size={14} />
+              </a>
+            </div>
+          </div>
+        </section>
+      );
+    }
+    return null;
+  })();
+
+  // ---- 风格页（技法轴）：/styles 与 /styles/:slug ----
+  const renderStyles = (() => {
+    if (hashRoute.view === 'styles') {
+      return (
+        <section className="relative pt-32 md:pt-40 pb-24 px-6 md:px-20 bg-[#0a0a0a] min-h-screen">
+          <div className="max-w-7xl mx-auto space-y-14">
+            <nav className="text-[11px] tracking-[0.25em] uppercase text-stone-500 flex items-center gap-2">
+              <a href={homePath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '首页' : 'Home'}</a>
+              <span>/</span>
+              <span className="text-stone-300">{lang === 'zh' ? '技法分类' : 'Techniques'}</span>
+            </nav>
+            <header className="space-y-5 max-w-3xl">
+              <span className="text-amber-300 tracking-[0.4em] text-xs uppercase block font-medium">{lang === 'zh' ? '技法分类' : 'Techniques'}</span>
+              <h1 className="text-3xl md:text-5xl font-light text-white leading-snug">
+                {lang === 'zh' ? '按技法看水墨原作' : 'Browse by Technique'}
+              </h1>
+              <div className="w-16 h-[1px] bg-amber-300/50"></div>
+              <p className="text-stone-300 text-sm md:text-base font-light leading-loose">
+                {lang === 'zh'
+                  ? '同一个画家手里有两套语言：一套是石青石绿的矿物重彩，一套是水墨浅绛的书写笔意。按技法分两路，可对照看设色与用笔的差别。'
+                  : 'Two languages from one hand: mineral blue-green laid on in gongbi layers, and ink with light washes carried by the brush. Browse each to compare pigment against brushwork.'}
+              </p>
+            </header>
+            <div className="space-y-20">
+              {stylesWithWorks.map(st => (
+                <section key={st.slug} className="space-y-8">
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-5">
+                    <div className="space-y-2">
+                      <h2 className="text-2xl md:text-3xl font-light text-white">
+                        <a href={stylePath(st.slug, lang)} onClick={(e) => { e.preventDefault(); navigate(stylePath(st.slug, lang)); }} className="hover:text-amber-300 transition-colors">
+                          {lang === 'zh' ? st.zh : st.en}
+                        </a>
+                      </h2>
+                      <p className="text-stone-400 text-xs md:text-sm font-light leading-relaxed max-w-2xl">
+                        {lang === 'zh' ? st.blurbZh : st.blurbEn}
+                      </p>
+                    </div>
+                    <a href={stylePath(st.slug, lang)} onClick={(e) => { e.preventDefault(); navigate(stylePath(st.slug, lang)); }} className="text-xs tracking-widest text-amber-300 inline-flex items-center gap-1 hover:text-white whitespace-nowrap">
+                      {lang === 'zh' ? `${st.items.length} 幅 · 查看全部` : `${st.items.length} works · View all`} <ArrowUpRight size={14} />
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                    {st.items.slice(0, 4).map((w, i) => collectionCard(w, `st-${st.slug}-${i}`))}
+                  </div>
+                </section>
+              ))}
+            </div>
+            <div className="pt-8 border-t border-white/10">
+              <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); navigate(collectionsPath(lang)); }} className="text-xs tracking-widest text-amber-300 inline-flex items-center gap-1 hover:text-white">
+                {lang === 'zh' ? '换个维度：按题材浏览' : 'Another view: browse by subject'} <ArrowUpRight size={14} />
+              </a>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    if (hashRoute.view === 'style' && activeStyle) {
+      const st = activeStyle;
+      return (
+        <section className="relative pt-32 md:pt-40 pb-24 px-6 md:px-20 bg-[#0a0a0a] min-h-screen">
+          <div className="max-w-7xl mx-auto space-y-12">
+            <nav className="text-[11px] tracking-[0.25em] uppercase text-stone-500 flex flex-wrap items-center gap-2">
+              <a href={homePath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '首页' : 'Home'}</a>
+              <span>/</span>
+              <a href={stylesPath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '技法分类' : 'Techniques'}</a>
+              <span>/</span>
+              <span className="text-stone-300">{lang === 'zh' ? st.zh : st.en}</span>
+            </nav>
+            <header className="space-y-5 max-w-3xl">
+              <span className="text-amber-300 tracking-[0.4em] text-xs uppercase block font-medium">{lang === 'zh' ? '技法分类' : 'Technique'}</span>
+              <h1 className="text-3xl md:text-5xl font-light text-white leading-snug">{lang === 'zh' ? st.zh : st.en}</h1>
+              <div className="w-16 h-[1px] bg-amber-300/50"></div>
+              <p className="text-stone-300 text-sm md:text-base font-light leading-loose">
+                {lang === 'zh' ? st.blurbZh : st.blurbEn}
+              </p>
+              <p className="text-[11px] tracking-[0.3em] uppercase text-stone-500">
+                {lang === 'zh' ? `共 ${styleItems.length} 幅原作` : `${styleItems.length} original works`}
+              </p>
+            </header>
+            {styleItems.length > 0 ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                {styleItems.map((w, i) => collectionCard(w, `st-${st.slug}-${w.id || i}`))}
+              </div>
+            ) : (
+              <p className="text-stone-400 text-sm py-20">{lang === 'zh' ? '该技法暂无作品。' : 'No works in this technique yet.'}</p>
+            )}
+            <div className="pt-8 border-t border-white/10 flex flex-wrap gap-6 text-xs tracking-widest text-amber-300">
+              <a href={stylesPath(lang)} onClick={(e) => { e.preventDefault(); navigate(stylesPath(lang)); }} className="inline-flex items-center gap-1 hover:text-white">
+                <ChevronLeft size={14} /> {lang === 'zh' ? '返回技法总览' : 'All techniques'}
+              </a>
+              <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); navigate(collectionsPath(lang)); }} className="inline-flex items-center gap-1 hover:text-white">
+                {lang === 'zh' ? '按题材浏览' : 'Browse by subject'} <ArrowUpRight size={14} />
               </a>
             </div>
           </div>
@@ -1949,9 +2077,9 @@ export default function App() {
               <div className="flex flex-wrap gap-4 text-xs md:text-sm tracking-widest">
                 {[
                   { key: 'all', label: currentT.allWorks }, 
-                  { key: 'shanshui', label: currentT.shanshui }, 
-                  { key: 'xiyi', label: currentT.xiyi }, 
-                  { key: 'modern', label: currentT.modern }
+                  { key: 'gongbi', label: currentT.gongbi }, 
+                  { key: 'xieyi', label: currentT.xieyi }, 
+                  { key: 'guochao', label: currentT.guochao }
                 ].map(tab => (
                   <button key={tab.key} onClick={() => { setActiveTab(tab.key); track('filter_works', { category: tab.key }); }} className={`pb-2 transition-all ${activeTab === tab.key ? 'text-amber-300 border-b-2 border-amber-300' : 'text-stone-400 hover:text-white'}`}>{tab.label}</button>
                 ))}
@@ -2018,6 +2146,9 @@ export default function App() {
 
       {/* 类目页：/collections 与 /collections/:slug */}
       {renderCollections}
+
+      {/* 风格页：/styles 与 /styles/:slug */}
+      {renderStyles}
 
       {/* 美育愿景 (VISION) */}
       {showHome && (
@@ -2336,7 +2467,7 @@ export default function App() {
                     <div className="space-y-8">
                       <div className="flex justify-between items-center">
                         <span className="text-sm text-stone-300">Manage Gallery Works (Cover & HD URLs) · 作品管理（封面/高清图/商品信息）</span>
-                        <button onClick={() => setWorks([...works, { title_zh: '《新画作》', title_en: 'New Artwork', category: 'shanshui', category_label_zh: '青绿山水', category_label_en: 'Shanshui', year: '2026', size: '100x100cm', material_zh: '绢本设色 / 矿物颜料', material_en: 'Ink on Silk / Mineral Pigments', description_zh: '中文描述', description_en: 'English description', cover_image: '', image: '' }])} className="px-4 py-2 bg-amber-300 text-black text-sm rounded-sm flex items-center gap-1.5 font-medium hover:bg-white transition-colors shadow-lg"><Plus size={16} /> Add Work</button>
+                        <button onClick={() => setWorks([...works, { title_zh: '《新画作》', title_en: 'New Artwork', category: 'gongbi', category_label_zh: '青绿·工笔', category_label_en: 'Blue-Green & Gongbi', year: '2026', size: '100x100cm', material_zh: '绢本设色 / 矿物颜料', material_en: 'Ink on Silk / Mineral Pigments', description_zh: '中文描述', description_en: 'English description', cover_image: '', image: '' }])} className="px-4 py-2 bg-amber-300 text-black text-sm rounded-sm flex items-center gap-1.5 font-medium hover:bg-white transition-colors shadow-lg"><Plus size={16} /> Add Work</button>
                       </div>
                       {works.map((work, idx) => (
                         <div key={idx} className="p-6 md:p-7 bg-[#1a1a1a] border border-white/10 rounded-sm space-y-5 shadow-lg hover:border-white/20 transition-colors">
@@ -2387,7 +2518,7 @@ export default function App() {
 
                           <div className="grid grid-cols-3 gap-2 pt-1">
                             <select value={work.category} onChange={e => { const arr=[...works]; arr[idx].category=e.target.value; setWorks(arr); }} className="bg-black border border-white/20 p-2.5 text-sm text-white leading-relaxed rounded-sm">
-                              <option value="shanshui">Shanshui</option><option value="xiyi">Ink Wash</option><option value="modern">Modern</option>
+                              <option value="gongbi">Blue-Green &amp; Gongbi</option><option value="xieyi">Ink Wash</option><option value="guochao">Guochao</option>
                             </select>
                             <input type="text" placeholder="Year" value={work.year} onChange={e => { const arr=[...works]; arr[idx].year=e.target.value; setWorks(arr); }} className="bg-black border border-white/20 p-2.5 text-sm text-white leading-relaxed rounded-sm" />
                             <input type="text" placeholder="Size" value={work.size} onChange={e => { const arr=[...works]; arr[idx].size=e.target.value; setWorks(arr); }} className="bg-black border border-white/20 p-2.5 text-sm text-white leading-relaxed rounded-sm" />

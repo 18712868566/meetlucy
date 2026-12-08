@@ -7,7 +7,11 @@
     { "source": "/collections/:slug", "destination": "/index.html" },
     { "source": "/zh/collections/:slug", "destination": "/zh.html" },
     { "source": "/collections", "destination": "/collections.html" },
-    { "source": "/zh/collections", "destination": "/zh/collections.html" }
+    { "source": "/zh/collections", "destination": "/zh/collections.html" },
+    { "source": "/styles/:slug", "destination": "/index.html" },
+    { "source": "/zh/styles/:slug", "destination": "/zh.html" },
+    { "source": "/styles", "destination": "/styles.html" },
+    { "source": "/zh/styles", "destination": "/zh/styles.html" }
   ],
   "headers": [
     {

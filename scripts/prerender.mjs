@@ -36,6 +36,16 @@ import {
   collectionsTitle,
   collectionsDescription,
   collectionItemList,
+  STYLES,
+  styleWorks,
+  styleTitle,
+  stylePath,
+  styleUrl,
+  stylesPath,
+  stylesUrl,
+  stylesTitle,
+  stylesDescription,
+  styleItemList,
 } from '../src/seo.js'
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://jnmyfrkyanpkopbeuawf.supabase.co'
@@ -164,6 +174,9 @@ async function main() {
   await mkdir(path.join(DIST, 'zh', 'work'), { recursive: true })
   await mkdir(path.join(DIST, 'zh', 'collections'), { recursive: true })
   await mkdir(path.join(DIST, 'collections'), { recursive: true })
+  await rm(path.join(DIST, 'styles'), { recursive: true, force: true })
+  await mkdir(path.join(DIST, 'styles'), { recursive: true })
+  await mkdir(path.join(DIST, 'zh', 'styles'), { recursive: true })
 
   const setHtmlLang = (html, lang) => html.replace(/<html lang="[^"]*"/i, `<html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"`)
 
@@ -316,6 +329,93 @@ async function main() {
   }
   console.log(`[seo] 生成 ${COLLECTIONS.length * 2 + 2} 个类目页`)
 
+  // ---- 风格页：/styles 总览 + /styles/<slug> ----
+  const styleIndex = (lang) => {
+    const zh = lang === 'zh'
+    const items = STYLES.map((s) => {
+      const list = styleWorks(works, s.slug)
+      const links = list
+        .map(w => `<li><a href="${esc(SITE_URL + workPath(w, lang))}">${esc(workName(w, lang))}</a></li>`)
+        .join('')
+      return `<section style="margin:28px 0">
+      <h2><a href="${esc(styleUrl(s.slug, lang))}">${esc(zh ? s.zh : s.en)}</a> — ${list.length}${zh ? ' 幅' : ' works'}</h2>
+      <p>${esc(zh ? s.blurbZh : s.blurbEn)}</p>
+      <ul>${links}</ul>
+    </section>`
+    }).join('')
+    return `<h1>${esc(stylesTitle(lang))}</h1>
+    <p>${esc(stylesDescription(lang))}</p>
+    ${items}`
+  }
+
+  for (const lang of LANGS) {
+    const head = headPrefix + headBlock({
+      lang,
+      title: stylesTitle(lang),
+      description: stylesDescription(lang),
+      url: stylesUrl(lang),
+      alternates: { en: stylesUrl('en'), zh: stylesUrl('zh') },
+      image: 'https://img.meetlucy.shop/pic1.png',
+      imageAlt: lang === 'zh' ? 'Lucy 坊 技法分类' : 'Meet Lucy techniques',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: lang === 'zh' ? '技法分类' : 'Techniques',
+        url: stylesUrl(lang),
+        inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+      },
+    }) + '\n  ' + headSuffix
+
+    const ns = `<noscript>
+    <article style="max-width:720px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.9;color:#222">
+      <p><a href="${SITE_URL}/">${lang === 'zh' ? 'Lucy 坊' : 'Meet Lucy'}</a> / ${lang === 'zh' ? '技法分类' : 'Techniques'}</p>
+      ${styleIndex(lang)}
+    </article>
+  </noscript>`
+    const html = setHtmlLang(assemble(template, head, ns), lang)
+    const out = lang === 'zh'
+      ? path.join(DIST, 'zh', 'styles.html')
+      : path.join(DIST, 'styles.html')
+    await writeFile(out, html, 'utf8')
+  }
+
+  for (const s of STYLES) {
+    const list = styleWorks(works, s.slug)
+    for (const lang of LANGS) {
+      const zh = lang === 'zh'
+      const url = styleUrl(s.slug, lang)
+      const head = headPrefix + headBlock({
+        lang,
+        title: styleTitle(s, lang, list.length),
+        description: (zh ? s.blurbZh : s.blurbEn) + (list.length ? (zh ? ` 共 ${list.length} 幅原作。` : ` ${list.length} original works.`) : ''),
+        url,
+        alternates: { en: styleUrl(s.slug, 'en'), zh: styleUrl(s.slug, 'zh') },
+        image: list[0] && (list[0].image || list[0].cover_image),
+        imageAlt: zh ? `${s.zh} · Lucy 坊` : `${s.en} — Meet Lucy`,
+        jsonLd: styleItemList(s, list, lang),
+      }) + '\n  ' + headSuffix
+
+      const links = list
+        .map(w => `<li><a href="${esc(SITE_URL + workPath(w, lang))}">${esc(workName(w, lang))}</a>${[w.year, w.size].filter(Boolean).length ? ` · ${esc([w.year, w.size].filter(Boolean).join(' · '))}` : ''}</li>`)
+        .join('')
+      const ns = `<noscript>
+    <article style="max-width:720px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.9;color:#222">
+      <p><a href="${SITE_URL}/">${zh ? 'Lucy 坊' : 'Meet Lucy'}</a> / <a href="${stylesUrl(lang)}">${zh ? '技法分类' : 'Techniques'}</a> / ${esc(zh ? s.zh : s.en)}</p>
+      <h1>${esc(zh ? s.zh : s.en)}</h1>
+      <p>${esc(zh ? s.blurbZh : s.blurbEn)}</p>
+      <p>${zh ? `共 ${list.length} 幅原作` : `${list.length} original works`}</p>
+      <ul>${links}</ul>
+    </article>
+  </noscript>`
+      const html = setHtmlLang(assemble(template, head, ns), lang)
+      const out = zh
+        ? path.join(DIST, 'zh', 'styles', `${s.slug}.html`)
+        : path.join(DIST, 'styles', `${s.slug}.html`)
+      await writeFile(out, html, 'utf8')
+    }
+  }
+  console.log(`[seo] 生成 ${STYLES.length * 2 + 2} 个风格页`)
+
   // ---- sitemap（含 hreflang 注释）----
   const today = new Date().toISOString().slice(0, 10)
   const entries = []
@@ -347,6 +447,22 @@ async function main() {
       : ''
     pushEntry(collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'zh'), 0.8, cover)
     pushEntry(collectionUrl(c.slug, 'zh'), collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'zh'), 0.8)
+  }
+  // 风格页
+  pushEntry(stylesUrl('en'), stylesUrl('en'), stylesUrl('zh'), 0.9)
+  pushEntry(stylesUrl('zh'), stylesUrl('en'), stylesUrl('zh'), 0.9)
+  for (const s of STYLES) {
+    const list = styleWorks(works, s.slug)
+    const first = list[0] && String(list[0].image || list[0].cover_image || '').trim()
+    const cover = first
+      ? `
+    <image:image>
+      <image:loc>${esc(thumb(first, 1200))}</image:loc>
+      <image:title>${esc(s.en)}</image:title>
+    </image:image>`
+      : ''
+    pushEntry(styleUrl(s.slug, 'en'), styleUrl(s.slug, 'en'), styleUrl(s.slug, 'zh'), 0.8, cover)
+    pushEntry(styleUrl(s.slug, 'zh'), styleUrl(s.slug, 'en'), styleUrl(s.slug, 'zh'), 0.8)
   }
   for (const { work } of pages) {
     const image = String(work.image || work.cover_image || '').trim()

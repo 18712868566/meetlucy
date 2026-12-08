@@ -79,6 +79,9 @@ export function parsePath(input) {
   const c = rest.match(/^\/collections\/([^/]+)\/?$/i)
   if (c) return { lang, view: 'collection', collectionId: decodeURIComponent(c[1]).trim().toLowerCase() }
   if (/^\/collections\/?$/i.test(rest)) return { lang, view: 'collections' }
+  const st = rest.match(/^\/styles\/([^/]+)\/?$/i)
+  if (st) return { lang, view: 'style', collectionId: decodeURIComponent(st[1]).trim().toLowerCase() }
+  if (/^\/styles\/?$/i.test(rest)) return { lang, view: 'styles' }
   return { lang, view: 'home', workId: null }
 }
 
@@ -179,6 +182,100 @@ export function collectionItemList(collection, works, lang = 'en') {
         '@id': url,
         name: lang === 'zh' ? collection.zh : collection.en,
         description: lang === 'zh' ? collection.blurbZh : collection.blurbEn,
+        url,
+        inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+        isPartOf: { '@type': 'WebSite', name: `${SITE_NAME_ZH} · ${SITE_NAME_EN}`, url: SITE_URL + '/' },
+      },
+      {
+        '@type': 'ItemList',
+        numberOfItems: works.length,
+        itemListElement: works.slice(0, 80).map((w, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          url: workUrl(w, lang),
+          name: workName(w, lang),
+        })),
+      },
+    ],
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 风格页（技法分类：青绿·工笔 / 水墨写意）                              */
+/* ------------------------------------------------------------------ */
+
+export const STYLES = [
+  {
+    slug: 'gongbi',
+    zh: '青绿·工笔',
+    en: 'Blue-Green & Gongbi',
+    blurbZh: '以石青石绿等矿物颜料层层罩染，工笔重彩、界画楼阁与院体花鸟同属此路。设色沉厚明丽，界画精工，是唐宋青绿传统在当代的延续。',
+    blurbEn: 'Mineral blues and greens layered over fine brushwork: gongbi heavy colour, ruled-line pavilions and court-style birds and flowers. Dense, luminous pigment carried forward from the Tang and Song blue-green tradition.',
+  },
+  {
+    slug: 'xieyi',
+    zh: '水墨写意',
+    en: 'Ink Wash & Xieyi',
+    blurbZh: '以水墨为骨，浅绛淡彩为辅，讲究笔墨的书写性与留白的气口。含没骨花卉与文人逸笔一路，重气韵而非形似。',
+    blurbEn: 'Ink as the bone, light rouge and mineral washes as breath: writing-driven brushwork, generous empty space, and boneless flower painting in the literati manner. Presence over likeness.',
+  },
+]
+
+export function getStyle(slug) {
+  return STYLES.find(s => s.slug === String(slug || '').toLowerCase()) || null
+}
+
+/** 风格页按数据库 category 字段归类（2026-12-09 起字段已修正） */
+export function styleWorks(works, slug) {
+  return (works || []).filter(w => String(w.category || '').toLowerCase() === slug)
+}
+
+export function stylesPath(lang = 'en') {
+  return lang === 'zh' ? '/zh/styles' : '/styles'
+}
+
+export function stylePath(slug, lang = 'en') {
+  return `${lang === 'zh' ? '/zh' : ''}/styles/${slug}`
+}
+
+export function styleUrl(slug, lang = 'en') {
+  return SITE_URL + stylePath(slug, lang)
+}
+
+export function stylesUrl(lang = 'en') {
+  return SITE_URL + stylesPath(lang)
+}
+
+export function stylesTitle(lang = 'en') {
+  return lang === 'zh'
+    ? `技法分类：青绿·工笔 · 水墨写意 | ${SITE_NAME_ZH}`
+    : `Techniques — Blue-Green Gongbi & Ink Wash Xieyi | ${SITE_NAME_EN}`
+}
+
+export function stylesDescription(lang = 'en') {
+  return lang === 'zh'
+    ? '按技法浏览 Lucy 坊的水墨原作：青绿·工笔与水墨写意两路，绢本纸本、矿物颜料与水墨浅绛，可查询收藏与定制。'
+    : 'Browse original works by technique: blue-green gongbi with mineral pigments, and ink-wash xieyi with light colour washes. Silk and paper, available for collection.'
+}
+
+export function styleTitle(style, lang = 'en', count = 0) {
+  if (!style) return stylesTitle(lang)
+  const name = lang === 'zh' ? style.zh : style.en
+  return lang === 'zh'
+    ? `${name}｜水墨原作${count ? ` ${count} 幅` : ''} · ${SITE_NAME_ZH}`
+    : `${name} Paintings${count ? ` — ${count} Original Works` : ''} | ${SITE_NAME_EN}`
+}
+
+export function styleItemList(style, works, lang = 'en') {
+  const url = styleUrl(style.slug, lang)
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        '@id': url,
+        name: lang === 'zh' ? style.zh : style.en,
+        description: lang === 'zh' ? style.blurbZh : style.blurbEn,
         url,
         inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
         isPartOf: { '@type': 'WebSite', name: `${SITE_NAME_ZH} · ${SITE_NAME_EN}`, url: SITE_URL + '/' },
@@ -479,6 +576,43 @@ export function applyCollectionMeta(collection, works, lang = 'en') {
     imageAlt: lang === 'zh' ? `${collection.zh} · Lucy 坊` : `${collection.en} — Meet Lucy`,
     type: 'website',
     jsonLd: collectionItemList(collection, list, lang),
+  })
+}
+
+export function applyStylesMeta(lang = 'en') {
+  applyMeta({
+    lang,
+    title: stylesTitle(lang),
+    description: stylesDescription(lang),
+    url: stylesUrl(lang),
+    alternates: { en: stylesUrl('en'), zh: stylesUrl('zh') },
+    image: 'https://img.meetlucy.shop/pic1.png',
+    imageAlt: lang === 'zh' ? 'Lucy 坊 技法分类' : 'Meet Lucy techniques',
+    type: 'website',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: lang === 'zh' ? '技法分类' : 'Techniques',
+      url: stylesUrl(lang),
+      inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+    },
+  })
+}
+
+export function applyStyleMeta(style, works, lang = 'en') {
+  if (!style) return
+  const list = works || []
+  applyMeta({
+    lang,
+    title: styleTitle(style, lang, list.length),
+    description: (lang === 'zh' ? style.blurbZh : style.blurbEn) +
+      (list.length ? (lang === 'zh' ? ` 共 ${list.length} 幅原作。` : ` ${list.length} original works.`) : ''),
+    url: styleUrl(style.slug, lang),
+    alternates: { en: styleUrl(style.slug, 'en'), zh: styleUrl(style.slug, 'zh') },
+    image: (list[0] && (list[0].image || list[0].cover_image)) || 'https://img.meetlucy.shop/pic1.png',
+    imageAlt: lang === 'zh' ? `${style.zh} · Lucy 坊` : `${style.en} — Meet Lucy`,
+    type: 'website',
+    jsonLd: styleItemList(style, list, lang),
   })
 }
 
