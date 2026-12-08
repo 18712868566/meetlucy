@@ -70,7 +70,7 @@ function workTitle(work) {
   const zh = (work.title_zh || '').trim()
   const en = (work.title_en || '').trim()
   const core = zh && en ? `《${zh}》${en}` : zh || en
-  return `${core} · 当代水墨山水作品 | Lucy 坊 Meet Lucy`
+  return `${core} · 当代水墨原作 | Lucy 坊 Meet Lucy`
 }
 
 function workDescription(work) {

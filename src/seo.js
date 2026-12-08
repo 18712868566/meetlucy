@@ -56,7 +56,7 @@ export function workMetaTitle(work) {
   const zh = (work.title_zh || '').trim()
   const en = (work.title_en || '').trim()
   const core = zh && en ? `《${zh}》${en}` : (zh || en)
-  return `${core} · 当代水墨山水作品 | ${SITE_NAME_ZH} ${SITE_NAME_EN}`
+  return `${core} · 当代水墨原作 | ${SITE_NAME_ZH} ${SITE_NAME_EN}`
 }
 
 /** 作品页描述：优先数据库 description，缺失时用工笔拼接 */
