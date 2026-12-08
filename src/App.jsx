@@ -6,7 +6,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import { initAnalytics, track, trackPageView } from './analytics';
 import { imgUrl, imgSet } from './img';
-import { workPath, workSlug, applyHomeMeta, applyWorkMeta, applyNotFoundMeta } from './seo';
+import { workPath, workSlug, homePath, parsePath, applyHomeMeta, applyWorkMeta, applyNotFoundMeta } from './seo';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -483,7 +483,7 @@ function setOgTitleAndUrl(title, url = window.location.href) {
 export default function App() {
   const containerRef = useRef(null);
   const heroVideoRef = useRef(null);
-  const [lang, setLang] = useState('en');
+  const [lang, setLang] = useState(() => parsePath(window.location.pathname + window.location.hash).lang);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [aboutIdx, setAboutIdx] = useState(0);
@@ -667,21 +667,21 @@ export default function App() {
   const [workProductFold, setWorkProductFold] = useState(false);
   const [workCmsGoodsOpen, setWorkCmsGoodsOpen] = useState({});
 
-  // 路由：优先真实路径 /work/:slug，兼容旧 hash 链接 #/work/:slug
+  // 路由：/ 与 /work/:slug 为英文，/zh 与 /zh/work/:slug 为中文；兼容旧 hash 链接 #/work/:slug
   function parseHash(input) {
     const raw = String(input || '').trim();
     const legacy = raw.match(/#\/work\/(.+)$/i);
-    if (legacy) return { view: 'work', workId: decodeURIComponent(legacy[1]).trim(), legacy: true };
-    const path = raw.split('#')[0].split('?')[0];
-    const m = path.match(/^\/work\/([^/]+)\/?$/i);
-    if (m) return { view: 'work', workId: decodeURIComponent(m[1]).trim() };
-    return { view: 'home', workId: null };
+    if (legacy) {
+      const r = parsePath(raw.split('#')[0]);
+      return { view: 'work', workId: decodeURIComponent(legacy[1]).trim(), lang: r.lang, legacy: true };
+    }
+    return parsePath(raw);
   }
 
   function openWorkDetail(work) {
     if (!work) return;
-    const path = workPath(work);
-    if (!path || path === '/') return;
+    const path = workPath(work, lang);
+    if (!path) return;
     track('artwork_open', {
       artwork_id: work.id || path,
       artwork_title: work.title_en || work.title_zh || '',
@@ -701,14 +701,25 @@ export default function App() {
     }, 30);
   }
 
+  // 中英切换：保持当前视图，只换语言前缀
+  function switchLanguage(nextLang) {
+    setLang(nextLang);
+    const target = hashRoute.view === 'work' && selectedWork
+      ? workPath(selectedWork, nextLang)
+      : homePath(nextLang);
+    history.replaceState(null, '', target + (hashRoute.view === 'work' ? '' : window.location.hash));
+    setHashRoute(parseHash(target));
+    track('switch_language', { language: nextLang });
+  }
+
   function closeWorkDetail() {
     const wasWorkView = hashRoute.view === 'work';
     if (wasWorkView) {
-      history.replaceState(null, document.title, '/');
+      history.replaceState(null, document.title, homePath(lang));
     }
     setWorkLightboxOpen(false);
     if (wasWorkView) {
-      setHashRoute({ view: 'home', workId: null });
+      setHashRoute({ view: 'home', workId: null, lang });
     }
     setTimeout(() => {
       const el = document.getElementById('works');
@@ -750,13 +761,14 @@ export default function App() {
   useEffect(() => {
     // 旧链接 #/work/xxx 自动跳转到真实路径，保住已有外链和分享
     if (hashRoute.legacy && hashRoute.workId) {
-      const target = `/work/${encodeURIComponent(hashRoute.workId)}`;
+      const target = workPath({ seo_slug_en: hashRoute.workId, id: null }, hashRoute.lang || 'en');
       history.replaceState(null, '', target);
-      setHashRoute({ view: 'work', workId: hashRoute.workId });
+      setHashRoute({ view: 'work', workId: hashRoute.workId, lang: hashRoute.lang || 'en' });
     }
 
     function onPopState() {
       const next = parseHash(window.location.pathname + window.location.hash);
+      setLang(next.lang || 'en');
       setHashRoute(next);
       requestAnimationFrame(() => {
         if (next.view === 'work') {
@@ -773,22 +785,22 @@ export default function App() {
   // ---- 统计：SPA 内路由变化的 page_view ----
   useEffect(() => {
     const isWorkView = hashRoute.view === 'work' && !!selectedWork;
-    const path = isWorkView ? `/work/${workSlug(selectedWork) || hashRoute.workId}` : '/';
+    const path = isWorkView ? workPath(selectedWork, lang) : homePath(lang);
     const title = isWorkView
       ? (selectedWork.title_en || selectedWork.title_zh || document.title)
       : document.title;
     trackPageView(path, title);
-  }, [hashRoute, selectedWork]);
+  }, [hashRoute, selectedWork, lang]);
 
-  // ---- SEO：路由变化时同步 title / description / canonical / JSON-LD ----
+  // ---- SEO：路由变化时同步 title / description / canonical / hreflang / JSON-LD ----
   useEffect(() => {
     if (hashRoute.view === 'work') {
-      if (selectedWork) applyWorkMeta(selectedWork);
-      else if (works && works.length) applyNotFoundMeta();
+      if (selectedWork) applyWorkMeta(selectedWork, lang);
+      else if (works && works.length) applyNotFoundMeta(lang);
     } else {
-      applyHomeMeta();
+      applyHomeMeta(lang);
     }
-  }, [hashRoute, selectedWork, works]);
+  }, [hashRoute, selectedWork, works, lang]);
 
   const renderWorkDetail = (
     (() => {
@@ -1508,6 +1520,8 @@ export default function App() {
   }, []);
 
   const currentT = t[lang];
+  // 站内锚点要带上语言前缀，否则在 /zh 下会跳回英文首页
+  const sectionHref = (id) => `${homePath(lang)}#${id}`;
 
   return (
     <div ref={containerRef} className="min-h-screen font-serif bg-[#0a0a0a] text-[#f4f1ea] overflow-x-hidden selection:bg-red-800 selection:text-white">
@@ -1521,16 +1535,16 @@ export default function App() {
 
       {/* 导航栏 */}
       <nav className="fixed top-0 left-0 right-0 z-50 px-6 md:px-12 py-5 flex justify-between items-center border-b border-white/10 backdrop-blur-md bg-black/60">
-        <div className="flex items-center space-x-3">
-          <img src="/logo.png" alt="Logo" className="h-7 md:h-8 w-auto object-contain" />
+        <a href={homePath(lang)} className="flex items-center space-x-3" aria-label={lang === 'en' ? 'Meet Lucy home' : 'Lucy 坊首页'}>
+          <img src="/logo.png" alt={lang === 'en' ? 'Meet Lucy logo' : 'Lucy 坊 标识'} width="96" height="32" className="h-7 md:h-8 w-auto object-contain" />
           <span className="text-base md:text-lg tracking-[0.25em] font-light text-white">
             {lang === 'en' ? 'Lucy & Spirit' : '露西画作'}
           </span>
-        </div>
+        </a>
         
         <div className="hidden md:flex space-x-8 text-sm tracking-[0.2em]">
           {currentT.nav.map((label, idx) => (
-            <a key={idx} href={['/#hero', '/#about', '/#works', '/#vision', '/#contact'][idx]} className="text-stone-300 hover:text-amber-200 transition-colors duration-300">{label}</a>
+            <a key={idx} href={sectionHref(['hero', 'about', 'works', 'vision', 'contact'][idx])} className="text-stone-300 hover:text-amber-200 transition-colors duration-300">{label}</a>
           ))}
         </div>
 
@@ -1538,8 +1552,7 @@ export default function App() {
           <button 
             onClick={() => {
               const nextLang = lang === 'en' ? 'zh' : 'en';
-              setLang(nextLang);
-              track('switch_language', { language: nextLang });
+              switchLanguage(nextLang);
             }}
             className="px-3 py-1.5 rounded-full border border-white/20 text-xs tracking-wider flex items-center gap-1.5 text-amber-200 hover:bg-white/10 transition-all"
           >
@@ -1557,7 +1570,7 @@ export default function App() {
       {isMenuOpen && (
         <div className="fixed inset-0 z-40 bg-black/95 backdrop-blur-2xl flex flex-col justify-center items-center space-y-8 md:hidden px-6 animate-fadeIn">
           {currentT.nav.map((label, idx) => (
-            <a key={idx} href={['/#hero', '/#about', '/#works', '/#vision', '/#contact'][idx]} onClick={() => setIsMenuOpen(false)} className="text-2xl tracking-[0.25em] text-stone-200 hover:text-amber-200 font-light py-2 border-b border-white/10 w-full text-center">
+            <a key={idx} href={sectionHref(['hero', 'about', 'works', 'vision', 'contact'][idx])} onClick={() => setIsMenuOpen(false)} className="text-2xl tracking-[0.25em] text-stone-200 hover:text-amber-200 font-light py-2 border-b border-white/10 w-full text-center">
               {label}
             </a>
           ))}
@@ -1587,8 +1600,8 @@ export default function App() {
             {currentT.heroDesc}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 relative z-30">
-            <div className="hero-btn-wrap"><a href="/#works" className="px-8 py-4 bg-white/10 backdrop-blur-md border border-white/40 text-white rounded-full tracking-widest hover:bg-amber-200 hover:text-black transition-all flex items-center gap-2 text-sm">{currentT.exploreWorks} <ArrowUpRight size={18} /></a></div>
-            <div className="hero-btn-wrap"><a href="/#contact" className="px-8 py-4 bg-black/60 backdrop-blur-md border border-amber-600/70 text-amber-100 rounded-full tracking-widest hover:bg-amber-900/40 text-sm block text-center">{currentT.bookExhibition}</a></div>
+            <div className="hero-btn-wrap"><a href={sectionHref('works')} className="px-8 py-4 bg-white/10 backdrop-blur-md border border-white/40 text-white rounded-full tracking-widest hover:bg-amber-200 hover:text-black transition-all flex items-center gap-2 text-sm">{currentT.exploreWorks} <ArrowUpRight size={18} /></a></div>
+            <div className="hero-btn-wrap"><a href={sectionHref('contact')} className="px-8 py-4 bg-black/60 backdrop-blur-md border border-amber-600/70 text-amber-100 rounded-full tracking-widest hover:bg-amber-900/40 text-sm block text-center">{currentT.bookExhibition}</a></div>
           </div>
         </div>
       </section>
@@ -1786,7 +1799,7 @@ export default function App() {
                 return (
                   <div key={idx} className="bg-[#161616] border border-white/10 rounded-sm overflow-hidden shadow-2xl flex flex-col justify-between group">
                     <div>
-                      <a href={workPath(work)} onClick={(e) => { e.preventDefault(); openWorkDetail(work); }} className="relative block aspect-[9/16] overflow-hidden bg-black cursor-pointer" aria-label={workNameText}>
+                      <a href={workPath(work, lang)} onClick={(e) => { e.preventDefault(); openWorkDetail(work); }} className="relative block aspect-[9/16] overflow-hidden bg-black cursor-pointer" aria-label={workNameText}>
                         <img src={imgUrl(work.cover_image || work.image || 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675', { w: 800 })} srcSet={(work.cover_image || work.image) ? imgSet(work.cover_image || work.image, [400, 600, 900]) : undefined} sizes="(min-width: 1280px) 30vw, (min-width: 768px) 45vw, 92vw" alt={cardAlt} width="900" height="1600" loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                         <div className="absolute top-4 right-4 bg-black/60 backdrop-blur-md px-3 py-1 text-[11px] text-amber-200 rounded-sm">
                           {lang === 'en' ? work.category_label_en : work.category_label_zh}
@@ -1811,7 +1824,7 @@ export default function App() {
                         </p>
                       </div>
                     </div>
-                    <div className="p-6 pt-0"><a href={workPath(work)} onClick={(e) => { e.preventDefault(); openWorkDetail(work); }} className="text-xs text-amber-300 inline-flex items-center gap-1 hover:text-white">{currentT.detailBtn} <ArrowUpRight size={14} /></a></div>
+                    <div className="p-6 pt-0"><a href={workPath(work, lang)} onClick={(e) => { e.preventDefault(); openWorkDetail(work); }} className="text-xs text-amber-300 inline-flex items-center gap-1 hover:text-white">{currentT.detailBtn} <ArrowUpRight size={14} /></a></div>
                   </div>
                 );
               })}
