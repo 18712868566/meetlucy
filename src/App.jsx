@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import { initAnalytics, track, trackPageView } from './analytics';
+import { imgUrl, imgSet } from './img';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -883,9 +884,14 @@ export default function App() {
                       {gallery.map((u, i) => (
                         <img
                           key={i}
-                          src={u}
+                          src={imgUrl(u, { w: 1400 })}
+                          srcSet={imgSet(u, [800, 1200, 1600])}
+                          sizes="(min-width: 1024px) 60vw, 100vw"
                           alt={`${wTitle || 'Artwork'} ${i + 1}`}
                           className="inline-block w-full h-full object-contain snap-center align-top"
+                          loading={i === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          fetchPriority={i === 0 ? 'high' : 'auto'}
                           draggable={false}
                         />
                       ))}
@@ -893,9 +899,12 @@ export default function App() {
                     <div className="hidden lg:block w-full h-full">
                       {currentImage ? (
                         <img
-                          src={currentImage}
+                          src={imgUrl(currentImage, { w: 1600 })}
+                          srcSet={imgSet(currentImage, [1000, 1400, 1800])}
+                          sizes="(min-width: 1024px) 60vw, 100vw"
                           alt={wTitle || 'Artwork HD'}
                           className="w-full h-full object-contain select-none pointer-events-none"
+                          decoding="async"
                           draggable={false}
                         />
                       ) : (
@@ -919,7 +928,7 @@ export default function App() {
                           className={`shrink-0 w-16 md:w-20 h-16 md:h-20 rounded-sm border overflow-hidden bg-black transition-all ${i === safeIdx ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-white/15 hover:border-white/40'}`}
                           aria-label={`Thumbnail ${i + 1}`}
                         >
-                          <img src={u} alt="" className="w-full h-full object-cover" />
+                          <img src={imgUrl(u, { w: 200 })} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         </button>
                       ))}
                     </div>
@@ -1130,8 +1139,11 @@ export default function App() {
                     </button>
                   </div>
                   <img
-                    src={currentImage}
+                    src={imgUrl(currentImage, { w: 2000, q: 88 })}
+                    srcSet={imgSet(currentImage, [1200, 1600, 2000], { q: 88 })}
+                    sizes="(min-width: 1024px) 80vw, 100vw"
                     alt={wTitle || 'Artwork'}
+                    decoding="async"
                     className="max-w-full max-h-full w-auto h-auto object-contain select-none touch-none"
                     onClick={(e) => e.stopPropagation()}
                     draggable={false}
@@ -1632,8 +1644,9 @@ export default function App() {
                 {aboutData.map((data, idx) => (
                   <img 
                     key={idx}
-                    src={data.image || ''} 
+                    src={imgUrl(data.image || '', { w: 1000 })} 
                     alt="Biography" 
+                    decoding="async"
                     onLoad={() => setAboutImageStatus(prev => ({ ...prev, [idx]: { loaded: true } }))}
                     onError={() => setAboutImageStatus(prev => ({ ...prev, [idx]: { loaded: false, error: true } }))}
                     className={`absolute inset-0 w-full h-full object-cover transition-all duration-1000 ease-out will-change-transform ${aboutIdx === idx && aboutImageStatus[idx]?.loaded ? 'opacity-100 scale-100' : 'opacity-0 scale-105'} group-hover:scale-[1.03] group-hover:saturate-125 group-hover:contrast-110`}
@@ -1809,7 +1822,7 @@ export default function App() {
                   <div key={idx} className="bg-[#161616] border border-white/10 rounded-sm overflow-hidden shadow-2xl flex flex-col justify-between group">
                     <div>
                       <div className="relative aspect-[9/16] overflow-hidden bg-black cursor-pointer" onClick={() => openWorkDetail(work)}>
-                        <img src={work.cover_image || work.image || 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675'} alt={work.title_en} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                        <img src={imgUrl(work.cover_image || work.image || 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675', { w: 800 })} srcSet={(work.cover_image || work.image) ? imgSet(work.cover_image || work.image, [400, 600, 900]) : undefined} sizes="(min-width: 1280px) 30vw, (min-width: 768px) 45vw, 92vw" alt={work.title_en} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                         <div className="absolute top-4 right-4 bg-black/60 backdrop-blur-md px-3 py-1 text-[11px] text-amber-200 rounded-sm">
                           {lang === 'en' ? work.category_label_en : work.category_label_zh}
                         </div>
@@ -2132,7 +2145,7 @@ export default function App() {
                             </label>
                             <div className="flex items-center gap-3">
                               {item.image && (
-                                <img src={item.image} alt="Preview" className="w-16 h-16 md:w-20 md:h-20 object-cover rounded-sm border border-white/20 shrink-0 shadow-md" />
+                                <img src={imgUrl(item.image, { w: 200 })} alt="Preview" loading="lazy" decoding="async" className="w-16 h-16 md:w-20 md:h-20 object-cover rounded-sm border border-white/20 shrink-0 shadow-md" />
                               )}
                               <input 
                                 type="url" 
@@ -2180,7 +2193,7 @@ export default function App() {
                             </label>
                             <div className="flex items-center gap-3">
                               {work.cover_image && (
-                                <img src={work.cover_image} alt="Cover Preview" className="w-10 h-10 object-cover rounded-sm border border-white/20 shrink-0" />
+                                <img src={imgUrl(work.cover_image, { w: 120 })} alt="Cover Preview" loading="lazy" decoding="async" className="w-10 h-10 object-cover rounded-sm border border-white/20 shrink-0" />
                               )}
                               <input 
                                 type="url" 
@@ -2199,7 +2212,7 @@ export default function App() {
                             </label>
                             <div className="flex items-center gap-3">
                               {work.image && (
-                                <img src={work.image} alt="HD Preview" className="w-10 h-10 object-cover rounded-sm border border-white/20 shrink-0" />
+                                <img src={imgUrl(work.image, { w: 120 })} alt="HD Preview" loading="lazy" decoding="async" className="w-10 h-10 object-cover rounded-sm border border-white/20 shrink-0" />
                               )}
                               <input 
                                 type="url" 
