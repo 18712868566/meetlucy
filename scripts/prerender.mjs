@@ -219,9 +219,9 @@ async function main() {
   // ---- sitemap（含 hreflang 注释）----
   const today = new Date().toISOString().slice(0, 10)
   const entries = []
-  const pushEntry = (enUrl, zhUrl, priority, images) => {
+  const pushEntry = (loc, enUrl, zhUrl, priority, images) => {
     entries.push(`  <url>
-    <loc>${esc(enUrl)}</loc>
+    <loc>${esc(loc)}</loc>
     <xhtml:link rel="alternate" hreflang="en" href="${esc(enUrl)}" />
     <xhtml:link rel="alternate" hreflang="zh-CN" href="${esc(zhUrl)}" />
     <xhtml:link rel="alternate" hreflang="x-default" href="${esc(enUrl)}" />
@@ -230,7 +230,8 @@ async function main() {
     <priority>${priority.toFixed(1)}</priority>${images || ''}
   </url>`)
   }
-  pushEntry(homeUrl('en'), homeUrl('zh'), 1)
+  pushEntry(homeUrl('en'), homeUrl('en'), homeUrl('zh'), 1)
+  pushEntry(homeUrl('zh'), homeUrl('en'), homeUrl('zh'), 1)
   for (const { work } of pages) {
     const image = String(work.image || work.cover_image || '').trim()
     const imgXml = image
@@ -241,7 +242,9 @@ async function main() {
       <image:caption>${esc((work.description_en || work.description_zh || '').slice(0, 150))}</image:caption>
     </image:image>`
       : ''
-    pushEntry(workUrl_(work, 'en'), workUrl_(work, 'zh'), 0.8, imgXml)
+    // 中英各一条 url 记录，各自都带上完整的 hreflang 注释
+    pushEntry(workUrl_(work, 'en'), workUrl_(work, 'en'), workUrl_(work, 'zh'), 0.8, imgXml)
+    pushEntry(workUrl_(work, 'zh'), workUrl_(work, 'en'), workUrl_(work, 'zh'), 0.7)
   }
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
