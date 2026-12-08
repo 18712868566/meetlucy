@@ -33,7 +33,26 @@
 - `<html lang>` 跟着语言走
 - 站内锚点也跟着带前缀：中文页导航是 `/zh#works`，不会把用户甩回英文首页
 - 双语页面在构建时各生成一份预渲染 HTML，标题、描述、JSON-LD 都是各自语言写的
-- sitemap 里两种语言都单独列一条 URL，并互相标注 `xhtml:link` 替代关系（116 条）
+- sitemap 里两种语言都单独列一条 URL，并互相标注 `xhtml:link` 替代关系（现共 124 条，含类目页）
+
+### 0.5. 类目页（2026-12-08 追加）
+
+作品页解决了「一幅画能不能被搜到」，类目页解决「一整个题材能不能被搜到」——买家真正的搜索词往往不是画名，而是 `chinese ink landscape painting`、`crane and pine painting` 这种题材词。
+
+| 页面 | 英文（x-default） | 中文 |
+| --- | --- | --- |
+| 全部分类总览 | `/collections` | `/zh/collections` |
+| 山水楼阁（38 幅） | `/collections/landscape` | `/zh/collections/landscape` |
+| 花鸟翎毛（18 幅） | `/collections/birds-and-flowers` | `/zh/collections/birds-and-flowers` |
+| 人物雅集（1 幅） | `/collections/figures` | `/zh/collections/figures` |
+
+- 每个类目页在构建时预渲染独立 HTML：专属 `<title>`、描述、canonical、3 条 hreflang、`CollectionPage` + `ItemList` 结构化数据（列出该类全部作品）
+- `<noscript>` 里给爬虫一份完整文字目录：所有作品名 + 链接，确保不执行 JS 也能爬全
+- 站内内链：顶部导航加「Collections／作品分类」，首页作品区加「按题材浏览全部分类」，**每幅作品详情页加「所属分类」回链**——57 幅作品 → 3 个类目页 → 全部作品，形成完整的抓取通路
+- sitemap 增加 8 条类目 URL（总数 116 → 124），类目页优先级 0.9 / 0.8
+- 分类规则写在 `src/seo.js` 的 `classifyWork()`：先看人物关键词（雅集/高士/仕女），再看花鸟关键词（鹤/牡丹/芙蓉/莲/荷/菊/梅/竹/燕/禽/羽/枝/花/叶等），带「幽居/山居/溪/山/瀑/峰/云/楼阁/亭」的山居题材优先归山水，其余默认山水
+
+> ⚠️ 数据库里 57 条的 `category` 字段全是 `shanshui`、标签全是「青绿山水」，与实际题材不符。目前靠上面这套关键词规则在前端/构建期分类，改关键词表即可调整。**建议后续在后台把这 57 条的 category 按真实题材改成 landscape / birds-and-flowers / figures**，之后可把 `classifyWork()` 改成优先读数据库字段。
 
 ### 1. 作品页改成真实网址
 
