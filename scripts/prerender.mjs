@@ -26,6 +26,16 @@ import {
   workJsonLd,
   workPath,
   workName,
+  COLLECTIONS,
+  collectionWorks,
+  collectionTitle,
+  collectionPath,
+  collectionUrl,
+  collectionsPath,
+  collectionsUrl,
+  collectionsTitle,
+  collectionsDescription,
+  collectionItemList,
 } from '../src/seo.js'
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://jnmyfrkyanpkopbeuawf.supabase.co'
@@ -149,8 +159,11 @@ async function main() {
 
   await rm(path.join(DIST, 'work'), { recursive: true, force: true })
   await rm(path.join(DIST, 'zh'), { recursive: true, force: true })
+  await rm(path.join(DIST, 'collections'), { recursive: true, force: true })
   await mkdir(path.join(DIST, 'work'), { recursive: true })
   await mkdir(path.join(DIST, 'zh', 'work'), { recursive: true })
+  await mkdir(path.join(DIST, 'zh', 'collections'), { recursive: true })
+  await mkdir(path.join(DIST, 'collections'), { recursive: true })
 
   const setHtmlLang = (html, lang) => html.replace(/<html lang="[^"]*"/i, `<html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"`)
 
@@ -216,6 +229,93 @@ async function main() {
   }
   console.log(`[seo] 生成 ${pages.length * 2} 个作品页（中英各一份）`)
 
+  // ---- 类目页：/collections 总览 + /collections/<slug> ----
+  const collectionIndex = (lang) => {
+    const zh = lang === 'zh'
+    const items = COLLECTIONS.map((c) => {
+      const list = collectionWorks(works, c.slug)
+      const links = list
+        .map(w => `<li><a href="${esc(SITE_URL + workPath(w, lang))}">${esc(workName(w, lang))}</a></li>`)
+        .join('')
+      return `<section style="margin:28px 0">
+      <h2><a href="${esc(collectionUrl(c.slug, lang))}">${esc(zh ? c.zh : c.en)}</a> — ${list.length}${zh ? ' 幅' : ' works'}</h2>
+      <p>${esc(zh ? c.blurbZh : c.blurbEn)}</p>
+      <ul>${links}</ul>
+    </section>`
+    }).join('')
+    return `<h1>${esc(collectionsTitle(lang))}</h1>
+    <p>${esc(collectionsDescription(lang))}</p>
+    ${items}`
+  }
+
+  for (const lang of LANGS) {
+    const head = headPrefix + headBlock({
+      lang,
+      title: collectionsTitle(lang),
+      description: collectionsDescription(lang),
+      url: collectionsUrl(lang),
+      alternates: { en: collectionsUrl('en'), zh: collectionsUrl('zh') },
+      image: 'https://img.meetlucy.shop/pic1.png',
+      imageAlt: lang === 'zh' ? 'Lucy 坊 作品分类' : 'Meet Lucy collections',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: lang === 'zh' ? '作品分类' : 'Collections',
+        url: collectionsUrl(lang),
+        inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+      },
+    }) + '\n  ' + headSuffix
+
+    const ns = `<noscript>
+    <article style="max-width:720px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.9;color:#222">
+      <p><a href="${SITE_URL}/">${lang === 'zh' ? 'Lucy 坊' : 'Meet Lucy'}</a> / ${lang === 'zh' ? '作品分类' : 'Collections'}</p>
+      ${collectionIndex(lang)}
+    </article>
+  </noscript>`
+    const html = setHtmlLang(assemble(template, head, ns), lang)
+    const out = lang === 'zh'
+      ? path.join(DIST, 'zh', 'collections.html')
+      : path.join(DIST, 'collections.html')
+    await writeFile(out, html, 'utf8')
+  }
+
+  for (const c of COLLECTIONS) {
+    const list = collectionWorks(works, c.slug)
+    for (const lang of LANGS) {
+      const zh = lang === 'zh'
+      const url = collectionUrl(c.slug, lang)
+      const head = headPrefix + headBlock({
+        lang,
+        title: collectionTitle(c, lang, list.length),
+        description: (zh ? c.blurbZh : c.blurbEn) + (list.length ? (zh ? ` 共 ${list.length} 幅原作。` : ` ${list.length} original works.`) : ''),
+        url,
+        alternates: { en: collectionUrl(c.slug, 'en'), zh: collectionUrl(c.slug, 'zh') },
+        image: list[0] && (list[0].image || list[0].cover_image),
+        imageAlt: zh ? `${c.zh} · Lucy 坊` : `${c.en} — Meet Lucy`,
+        jsonLd: collectionItemList(c, list, lang),
+      }) + '\n  ' + headSuffix
+
+      const links = list
+        .map(w => `<li><a href="${esc(SITE_URL + workPath(w, lang))}">${esc(workName(w, lang))}</a>${[w.year, w.size].filter(Boolean).length ? ` · ${esc([w.year, w.size].filter(Boolean).join(' · '))}` : ''}</li>`)
+        .join('')
+      const ns = `<noscript>
+    <article style="max-width:720px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.9;color:#222">
+      <p><a href="${SITE_URL}/">${zh ? 'Lucy 坊' : 'Meet Lucy'}</a> / <a href="${collectionsUrl(lang)}">${zh ? '作品分类' : 'Collections'}</a> / ${esc(zh ? c.zh : c.en)}</p>
+      <h1>${esc(zh ? c.zh : c.en)}</h1>
+      <p>${esc(zh ? c.blurbZh : c.blurbEn)}</p>
+      <p>${zh ? `共 ${list.length} 幅原作` : `${list.length} original works`}</p>
+      <ul>${links}</ul>
+    </article>
+  </noscript>`
+      const html = setHtmlLang(assemble(template, head, ns), lang)
+      const out = zh
+        ? path.join(DIST, 'zh', 'collections', `${c.slug}.html`)
+        : path.join(DIST, 'collections', `${c.slug}.html`)
+      await writeFile(out, html, 'utf8')
+    }
+  }
+  console.log(`[seo] 生成 ${COLLECTIONS.length * 2 + 2} 个类目页`)
+
   // ---- sitemap（含 hreflang 注释）----
   const today = new Date().toISOString().slice(0, 10)
   const entries = []
@@ -232,6 +332,22 @@ async function main() {
   }
   pushEntry(homeUrl('en'), homeUrl('en'), homeUrl('zh'), 1)
   pushEntry(homeUrl('zh'), homeUrl('en'), homeUrl('zh'), 1)
+  // 类目页
+  pushEntry(collectionsUrl('en'), collectionsUrl('en'), collectionsUrl('zh'), 0.9)
+  pushEntry(collectionsUrl('zh'), collectionsUrl('en'), collectionsUrl('zh'), 0.9)
+  for (const c of COLLECTIONS) {
+    const list = collectionWorks(works, c.slug)
+    const first = list[0] && String(list[0].image || list[0].cover_image || '').trim()
+    const cover = first
+      ? `
+    <image:image>
+      <image:loc>${esc(thumb(first, 1200))}</image:loc>
+      <image:title>${esc(c.en)}</image:title>
+    </image:image>`
+      : ''
+    pushEntry(collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'zh'), 0.8, cover)
+    pushEntry(collectionUrl(c.slug, 'zh'), collectionUrl(c.slug, 'en'), collectionUrl(c.slug, 'zh'), 0.8)
+  }
   for (const { work } of pages) {
     const image = String(work.image || work.cover_image || '').trim()
     const imgXml = image

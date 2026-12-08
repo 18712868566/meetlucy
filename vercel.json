@@ -2,7 +2,12 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/work/:slug", "destination": "/index.html" }
+    { "source": "/work/:slug", "destination": "/index.html" },
+    { "source": "/zh/work/:slug", "destination": "/zh.html" },
+    { "source": "/collections/:slug", "destination": "/index.html" },
+    { "source": "/zh/collections/:slug", "destination": "/zh.html" },
+    { "source": "/collections", "destination": "/collections.html" },
+    { "source": "/zh/collections", "destination": "/zh/collections.html" }
   ],
   "headers": [
     {

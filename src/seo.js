@@ -62,7 +62,7 @@ export function homeUrl(lang = 'en') {
   return SITE_URL + homePath(lang)
 }
 
-/** 解析路径：返回 { lang, view, workId } */
+/** 解析路径：返回 { lang, view, workId, collectionId } */
 export function parsePath(input) {
   const raw = String(input || '').trim()
   const path = raw.split('#')[0].split('?')[0] || '/'
@@ -76,7 +76,125 @@ export function parsePath(input) {
   }
   const m = rest.match(/^\/work\/([^/]+)\/?$/i)
   if (m) return { lang, view: 'work', workId: decodeURIComponent(m[1]).trim() }
+  const c = rest.match(/^\/collections\/([^/]+)\/?$/i)
+  if (c) return { lang, view: 'collection', collectionId: decodeURIComponent(c[1]).trim().toLowerCase() }
+  if (/^\/collections\/?$/i.test(rest)) return { lang, view: 'collections' }
   return { lang, view: 'home', workId: null }
+}
+
+/* ------------------------------------------------------------------ */
+/* 类目页                                                              */
+/* ------------------------------------------------------------------ */
+
+export const COLLECTIONS = [
+  {
+    slug: 'landscape',
+    zh: '山水楼阁',
+    en: 'Landscape & Pavilions',
+    blurbZh: '峰峦叠嶂、飞瀑松涛、云海楼阁——以青绿设色与水墨写意写就的山水立轴，题旨多取「可游可居」的林泉之境。',
+    blurbEn: 'Peaks and plunging waterfalls, cloud seas and pavilions — blue-green and ink-wash hanging scrolls built around the classical idea of a landscape one could wander and dwell in.',
+  },
+  {
+    slug: 'birds-and-flowers',
+    zh: '花鸟翎毛',
+    en: 'Birds & Flowers',
+    blurbZh: '松鹤、牡丹、荷莲、梅竹、榴枝——花鸟一科讲究「写生」与「寓意」并重，一笔一羽皆托吉庆与清趣。',
+    blurbEn: 'Cranes and peonies, lotus and plum, bamboo and pomegranate — bird-and-flower painting pairs close observation with auspicious meaning.',
+  },
+  {
+    slug: 'figures',
+    zh: '人物雅集',
+    en: 'Figures & Scholars',
+    blurbZh: '高士雅集、林泉清话，以人物点景，写文人理想中的山林之交。',
+    blurbEn: 'Gatherings of scholars among pines and streams — figure painting as a portrait of the literati ideal.',
+  },
+]
+
+const FIGURE_KEYWORDS = /雅集|高士|人物|仕女/
+const FLOWER_BIRD_KEYWORDS = /鹤|牡丹|芙蓉|榴|莲|荷|菊|梅|竹|燕|禽|羽|喜上|枝|花|叶/
+/** 明确的山居/山水题，含花草字也仍归山水（如「竹林幽居」） */
+const LANDSCAPE_OVERRIDE = /幽居|山居|溪|山|瀑|峰|云|楼阁|亭/
+
+/** 作品归类：人物优先，其次花鸟，其余归山水 */
+export function classifyWork(work) {
+  if (!work) return 'landscape'
+  const text = [work.title_zh, work.title_en].filter(Boolean).join(' ')
+  if (FIGURE_KEYWORDS.test(text)) return 'figures'
+  if (FLOWER_BIRD_KEYWORDS.test(text) && !LANDSCAPE_OVERRIDE.test(text)) return 'birds-and-flowers'
+  return 'landscape'
+}
+
+export function getCollection(slug) {
+  return COLLECTIONS.find(c => c.slug === String(slug || '').toLowerCase()) || null
+}
+
+export function collectionWorks(works, slug) {
+  return (works || []).filter(w => classifyWork(w) === slug)
+}
+
+export function collectionsPath(lang = 'en') {
+  return lang === 'zh' ? '/zh/collections' : '/collections'
+}
+
+export function collectionPath(slug, lang = 'en') {
+  const prefix = lang === 'zh' ? '/zh' : ''
+  return `${prefix}/collections/${slug}`
+}
+
+export function collectionUrl(slug, lang = 'en') {
+  return SITE_URL + collectionPath(slug, lang)
+}
+
+export function collectionsUrl(lang = 'en') {
+  return SITE_URL + collectionsPath(lang)
+}
+
+export function collectionsTitle(lang = 'en') {
+  return lang === 'zh'
+    ? `作品分类：山水楼阁 · 花鸟翎毛 · 人物雅集 | ${SITE_NAME_ZH}`
+    : `Chinese Ink Painting Collections — Landscape, Birds & Flowers | ${SITE_NAME_EN}`
+}
+
+export function collectionsDescription(lang = 'en') {
+  return lang === 'zh'
+    ? '按题材浏览 Lucy 坊的水墨原作：山水楼阁、花鸟翎毛、人物雅集三大类，全部绢本设色与矿物颜料作品，可查询收藏与定制。'
+    : 'Browse original contemporary Chinese ink paintings by category: landscape and pavilions, birds and flowers, figures and scholars. Ink and mineral pigments on silk.'
+}
+
+export function collectionTitle(collection, lang = 'en', count = 0) {
+  if (!collection) return collectionsTitle(lang)
+  const name = lang === 'zh' ? collection.zh : collection.en
+  return lang === 'zh'
+    ? `${name}｜水墨原作${count ? ` ${count} 幅` : ''} · ${SITE_NAME_ZH}`
+    : `${name}${count ? ` — ${count} Ink Paintings` : ' — Ink Paintings'} | ${SITE_NAME_EN}`
+}
+
+export function collectionItemList(collection, works, lang = 'en') {
+  const url = collectionUrl(collection.slug, lang)
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        '@id': url,
+        name: lang === 'zh' ? collection.zh : collection.en,
+        description: lang === 'zh' ? collection.blurbZh : collection.blurbEn,
+        url,
+        inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+        isPartOf: { '@type': 'WebSite', name: `${SITE_NAME_ZH} · ${SITE_NAME_EN}`, url: SITE_URL + '/' },
+      },
+      {
+        '@type': 'ItemList',
+        numberOfItems: works.length,
+        itemListElement: works.slice(0, 80).map((w, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          url: workUrl(w, lang),
+          name: workName(w, lang),
+        })),
+      },
+    ],
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -324,6 +442,43 @@ export function applyWorkMeta(work, lang = 'en') {
     imageAlt: `${work.title_en || ''} ${work.title_zh || ''} — ${lang === 'zh' ? '当代水墨原作 · Lucy 坊' : 'contemporary Chinese ink painting by Lucy'}`.trim(),
     type: 'article',
     jsonLd: workJsonLd(work, lang),
+  })
+}
+
+export function applyCollectionsMeta(lang = 'en') {
+  applyMeta({
+    lang,
+    title: collectionsTitle(lang),
+    description: collectionsDescription(lang),
+    url: collectionsUrl(lang),
+    alternates: { en: collectionsUrl('en'), zh: collectionsUrl('zh') },
+    image: 'https://img.meetlucy.shop/pic1.png',
+    imageAlt: lang === 'zh' ? 'Lucy 坊 作品分类' : 'Meet Lucy collections',
+    type: 'website',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: lang === 'zh' ? '作品分类' : 'Collections',
+      url: collectionsUrl(lang),
+      inLanguage: lang === 'zh' ? 'zh-CN' : 'en',
+    },
+  })
+}
+
+export function applyCollectionMeta(collection, works, lang = 'en') {
+  if (!collection) return
+  const list = works || []
+  applyMeta({
+    lang,
+    title: collectionTitle(collection, lang, list.length),
+    description: (lang === 'zh' ? collection.blurbZh : collection.blurbEn) +
+      (list.length ? (lang === 'zh' ? ` 共 ${list.length} 幅原作。` : ` ${list.length} original works.`) : ''),
+    url: collectionUrl(collection.slug, lang),
+    alternates: { en: collectionUrl(collection.slug, 'en'), zh: collectionUrl(collection.slug, 'zh') },
+    image: (list[0] && (list[0].image || list[0].cover_image)) || 'https://img.meetlucy.shop/pic1.png',
+    imageAlt: lang === 'zh' ? `${collection.zh} · Lucy 坊` : `${collection.en} — Meet Lucy`,
+    type: 'website',
+    jsonLd: collectionItemList(collection, list, lang),
   })
 }
 

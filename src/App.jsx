@@ -6,7 +6,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import { initAnalytics, track, trackPageView } from './analytics';
 import { imgUrl, imgSet } from './img';
-import { workPath, workSlug, homePath, parsePath, applyHomeMeta, applyWorkMeta, applyNotFoundMeta } from './seo';
+import { workPath, workSlug, homePath, parsePath, applyHomeMeta, applyWorkMeta, applyNotFoundMeta, applyCollectionsMeta, applyCollectionMeta, COLLECTIONS, classifyWork, getCollection, collectionWorks, collectionPath, collectionsPath, workName as seoWorkName } from './seo';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -678,6 +678,17 @@ export default function App() {
     return parsePath(raw);
   }
 
+  // 类目页跳转（真实路径，支持前进后退）
+  function navigate(path) {
+    if (!path) return;
+    track('page_navigate', { path });
+    history.pushState(null, '', path);
+    const next = parseHash(path);
+    setLang(next.lang || 'en');
+    setHashRoute(next);
+    setTimeout(() => { window.scrollTo({ top: 0, behavior: 'auto' }); }, 20);
+  }
+
   function openWorkDetail(work) {
     if (!work) return;
     const path = workPath(work, lang);
@@ -748,6 +759,18 @@ export default function App() {
     return found || null;
   }, [hashRoute, works]);
 
+  // ---- 类目页 ----
+  const activeCollection = hashRoute.view === 'collection' ? getCollection(hashRoute.collectionId) : null;
+  const showHome = !selectedWork && hashRoute.view !== 'collections' && !(hashRoute.view === 'collection' && activeCollection);
+  const collectionItems = useMemo(
+    () => (activeCollection ? collectionWorks(works, activeCollection.slug) : []),
+    [activeCollection, works]
+  );
+  const collectionsWithWorks = useMemo(
+    () => COLLECTIONS.map(c => ({ ...c, items: collectionWorks(works, c.slug) })),
+    [works]
+  );
+
   const workGallery = useMemo(() => {
     if (!selectedWork) return [];
     const primary = selectedWork.image || selectedWork.cover_image;
@@ -771,7 +794,7 @@ export default function App() {
       setLang(next.lang || 'en');
       setHashRoute(next);
       requestAnimationFrame(() => {
-        if (next.view === 'work') {
+        if (next.view === 'work' || next.view === 'collection' || next.view === 'collections') {
           window.scrollTo({ top: 0, behavior: 'auto' });
         } else {
           document.getElementById('works')?.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -785,22 +808,155 @@ export default function App() {
   // ---- 统计：SPA 内路由变化的 page_view ----
   useEffect(() => {
     const isWorkView = hashRoute.view === 'work' && !!selectedWork;
-    const path = isWorkView ? workPath(selectedWork, lang) : homePath(lang);
+    let path = homePath(lang);
+    if (isWorkView) path = workPath(selectedWork, lang);
+    else if (hashRoute.view === 'collections') path = collectionsPath(lang);
+    else if (hashRoute.view === 'collection' && activeCollection) path = collectionPath(activeCollection.slug, lang);
     const title = isWorkView
       ? (selectedWork.title_en || selectedWork.title_zh || document.title)
       : document.title;
     trackPageView(path, title);
-  }, [hashRoute, selectedWork, lang]);
+  }, [hashRoute, selectedWork, lang, activeCollection]);
 
   // ---- SEO：路由变化时同步 title / description / canonical / hreflang / JSON-LD ----
   useEffect(() => {
     if (hashRoute.view === 'work') {
       if (selectedWork) applyWorkMeta(selectedWork, lang);
       else if (works && works.length) applyNotFoundMeta(lang);
+    } else if (hashRoute.view === 'collections') {
+      applyCollectionsMeta(lang);
+    } else if (hashRoute.view === 'collection') {
+      if (activeCollection) applyCollectionMeta(activeCollection, collectionItems, lang);
+      else applyNotFoundMeta(lang);
     } else {
       applyHomeMeta(lang);
     }
-  }, [hashRoute, selectedWork, works, lang]);
+  }, [hashRoute, selectedWork, works, lang, activeCollection, collectionItems]);
+
+  // ---- 类目页渲染 ----
+  const collectionCard = (work, key) => {
+    const wTitle = lang === 'en' ? (work.title_en || work.title_zh || '') : (work.title_zh || work.title_en || '');
+    const wAlt = `${work.title_zh || ''} ${work.title_en || ''} — ${work.material_zh || '绢本设色'}原作${work.year ? `，${work.year} 年` : ''}，Lucy 坊`;
+    const img = work.cover_image || work.image;
+    return (
+      <a key={key} href={workPath(work, lang)} onClick={(e) => { e.preventDefault(); openWorkDetail(work); }} className="group block bg-[#131313] border border-white/10 rounded-sm overflow-hidden hover:border-amber-300/40 transition-colors">
+        <div className="relative aspect-[9/16] overflow-hidden bg-black">
+          <img
+            src={imgUrl(img || 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675', { w: 700 })}
+            srcSet={img ? imgSet(img, [400, 600, 900]) : undefined}
+            sizes="(min-width: 1280px) 22vw, (min-width: 768px) 30vw, 45vw"
+            alt={wAlt}
+            width="700" height="1244" loading="lazy" decoding="async"
+            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+        </div>
+        <div className="p-4 md:p-5 space-y-2">
+          <h3 className="text-base md:text-lg font-light text-white leading-snug">{wTitle}</h3>
+          <div className="flex justify-between text-[11px] text-amber-200/70 tracking-wide">
+            <span>{work.year || ''}</span>
+            <span>{work.size || ''}</span>
+          </div>
+        </div>
+      </a>
+    );
+  };
+
+  const renderCollections = (() => {
+    if (hashRoute.view === 'collections') {
+      const total = works ? works.length : 0;
+      return (
+        <section className="relative pt-32 md:pt-40 pb-24 px-6 md:px-20 bg-[#0a0a0a] min-h-screen">
+          <div className="max-w-7xl mx-auto space-y-14">
+            <nav className="text-[11px] tracking-[0.25em] uppercase text-stone-500 flex items-center gap-2">
+              <a href={homePath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '首页' : 'Home'}</a>
+              <span>/</span>
+              <span className="text-stone-300">{lang === 'zh' ? '作品分类' : 'Collections'}</span>
+            </nav>
+            <header className="space-y-5 max-w-3xl">
+              <span className="text-amber-300 tracking-[0.4em] text-xs uppercase block font-medium">{lang === 'zh' ? '作品分类' : 'Collections'}</span>
+              <h1 className="text-3xl md:text-5xl font-light text-white leading-snug">
+                {lang === 'zh' ? '按题材看水墨原作' : 'Browse Ink Paintings by Subject'}
+              </h1>
+              <div className="w-16 h-[1px] bg-amber-300/50"></div>
+              <p className="text-stone-300 text-sm md:text-base font-light leading-loose">
+                {lang === 'zh'
+                  ? `Lucy 坊现有 ${total} 幅原作，按中国传统画科分为山水楼阁、花鸟翎毛、人物雅集三类。每一类点击可进入分类页，逐幅查看尺幅、材质与收藏信息。`
+                  : `All ${total} original works, grouped the way Chinese painting has always been grouped: landscape and pavilions, birds and flowers, figures and scholars. Open a collection to see sizes, materials and availability for each scroll.`}
+              </p>
+            </header>
+            <div className="space-y-20">
+              {collectionsWithWorks.map(col => (
+                <section key={col.slug} className="space-y-8">
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-5">
+                    <div className="space-y-2">
+                      <h2 className="text-2xl md:text-3xl font-light text-white">
+                        <a href={collectionPath(col.slug, lang)} onClick={(e) => { e.preventDefault(); navigate(collectionPath(col.slug, lang)); }} className="hover:text-amber-300 transition-colors">
+                          {lang === 'zh' ? col.zh : col.en}
+                        </a>
+                      </h2>
+                      <p className="text-stone-400 text-xs md:text-sm font-light leading-relaxed max-w-2xl">
+                        {lang === 'zh' ? col.blurbZh : col.blurbEn}
+                      </p>
+                    </div>
+                    <a href={collectionPath(col.slug, lang)} onClick={(e) => { e.preventDefault(); navigate(collectionPath(col.slug, lang)); }} className="text-xs tracking-widest text-amber-300 inline-flex items-center gap-1 hover:text-white whitespace-nowrap">
+                      {lang === 'zh' ? `${col.items.length} 幅 · 查看全部` : `${col.items.length} works · View all`} <ArrowUpRight size={14} />
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                    {col.items.slice(0, 4).map((w, i) => collectionCard(w, `${col.slug}-${i}`))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    if (hashRoute.view === 'collection' && activeCollection) {
+      const col = activeCollection;
+      return (
+        <section className="relative pt-32 md:pt-40 pb-24 px-6 md:px-20 bg-[#0a0a0a] min-h-screen">
+          <div className="max-w-7xl mx-auto space-y-12">
+            <nav className="text-[11px] tracking-[0.25em] uppercase text-stone-500 flex flex-wrap items-center gap-2">
+              <a href={homePath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '首页' : 'Home'}</a>
+              <span>/</span>
+              <a href={collectionsPath(lang)} className="hover:text-amber-300">{lang === 'zh' ? '作品分类' : 'Collections'}</a>
+              <span>/</span>
+              <span className="text-stone-300">{lang === 'zh' ? col.zh : col.en}</span>
+            </nav>
+            <header className="space-y-5 max-w-3xl">
+              <span className="text-amber-300 tracking-[0.4em] text-xs uppercase block font-medium">{lang === 'zh' ? '作品分类' : 'Collection'}</span>
+              <h1 className="text-3xl md:text-5xl font-light text-white leading-snug">{lang === 'zh' ? col.zh : col.en}</h1>
+              <div className="w-16 h-[1px] bg-amber-300/50"></div>
+              <p className="text-stone-300 text-sm md:text-base font-light leading-loose">
+                {lang === 'zh' ? col.blurbZh : col.blurbEn}
+              </p>
+              <p className="text-[11px] tracking-[0.3em] uppercase text-stone-500">
+                {lang === 'zh' ? `共 ${collectionItems.length} 幅原作` : `${collectionItems.length} original works`}
+              </p>
+            </header>
+            {collectionItems.length > 0 ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                {collectionItems.map((w, i) => collectionCard(w, `${col.slug}-${w.id || i}`))}
+              </div>
+            ) : (
+              <p className="text-stone-400 text-sm py-20">{lang === 'zh' ? '该类目暂无作品，敬请期待。' : 'No works in this collection yet.'}</p>
+            )}
+            <div className="pt-8 border-t border-white/10 flex flex-wrap gap-6 text-xs tracking-widest text-amber-300">
+              <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); navigate(collectionsPath(lang)); }} className="inline-flex items-center gap-1 hover:text-white">
+                <ChevronLeft size={14} /> {lang === 'zh' ? '返回全部分类' : 'All collections'}
+              </a>
+              <a href={homePath(lang)} onClick={(e) => { e.preventDefault(); navigate(homePath(lang)); }} className="inline-flex items-center gap-1 hover:text-white">
+                {lang === 'zh' ? '回到首页' : 'Back to home'} <ArrowUpRight size={14} />
+              </a>
+            </div>
+          </div>
+        </section>
+      );
+    }
+    return null;
+  })();
 
   const renderWorkDetail = (
     (() => {
@@ -1578,7 +1734,7 @@ export default function App() {
       )}
 
       {/* HERO 首屏 */}
-      {!selectedWork && (
+      {showHome && (
         <section id="hero" className="relative h-screen flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 z-0 overflow-hidden">
           <video ref={heroVideoRef} autoPlay loop muted playsInline preload="auto" className="hero-bg-video w-full h-full object-cover opacity-8 mix-blend-luminosity">
@@ -1608,7 +1764,7 @@ export default function App() {
       )}
 
       {/* 个人经历 (ABOUT) */}
-      {!selectedWork && (
+      {showHome && (
         <section id="about" className="reveal-section relative py-24 md:py-48 px-6 md:px-20 bg-[#0d0d0d] overflow-hidden">
         <div className="relative z-10 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 md:gap-16 items-center">
           <div className="lg:col-span-5 relative group"
@@ -1764,7 +1920,7 @@ export default function App() {
       )}
 
       {/* 精选作品 (WORKS) */}
-      {!selectedWork && (
+      {showHome && (
         <section id="works" className="reveal-section relative py-24 md:py-48 px-6 md:px-20 bg-[#0a0a0a]">
           <div className="max-w-7xl mx-auto space-y-12 relative z-10">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/20 pb-6">
@@ -1782,6 +1938,12 @@ export default function App() {
                   <button key={tab.key} onClick={() => { setActiveTab(tab.key); track('filter_works', { category: tab.key }); }} className={`pb-2 transition-all ${activeTab === tab.key ? 'text-amber-300 border-b-2 border-amber-300' : 'text-stone-400 hover:text-white'}`}>{tab.label}</button>
                 ))}
               </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs tracking-widest text-stone-500 uppercase">{lang === 'zh' ? '山水楼阁 · 花鸟翎毛 · 人物雅集' : 'Landscape · Birds & Flowers · Figures'}</p>
+              <a href={collectionsPath(lang)} onClick={(e) => { e.preventDefault(); navigate(collectionsPath(lang)); }} className="text-xs tracking-widest text-amber-300 inline-flex items-center gap-1 hover:text-white">
+                {lang === 'zh' ? '按题材浏览全部分类' : 'Browse all collections'} <ArrowUpRight size={14} />
+              </a>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredWorks.map((work, idx) => {
@@ -1836,8 +1998,11 @@ export default function App() {
       {/* 作品独立详情二级页（方案2：全屏独占，URL /work/:slug） */}
       {renderWorkDetail}
 
+      {/* 类目页：/collections 与 /collections/:slug */}
+      {renderCollections}
+
       {/* 美育愿景 (VISION) */}
-      {!selectedWork && (
+      {showHome && (
         <section id="vision" className="reveal-section relative py-24 md:py-36 px-6 md:px-20 bg-[#0d0d0d] border-t border-white/10">
         <div className="max-w-6xl mx-auto space-y-16 relative z-10">
           <div className="text-center space-y-6">
@@ -1909,7 +2074,7 @@ export default function App() {
       )}
 
       {/* 联系画廊 (CONTACT) */}
-      {!selectedWork && (
+      {showHome && (
         <section id="contact" className="reveal-section min-h-screen py-24 px-6 md:px-20 bg-[#0a0a0a] flex flex-col justify-center border-t border-white/10 relative">
         <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-12 relative z-10">
           <div className="lg:col-span-5 space-y-6">
